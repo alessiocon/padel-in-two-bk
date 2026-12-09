@@ -14,12 +14,18 @@ export class PrismaClubRepository implements IClubRepository {
 
 
   async findAll(): Promise<Club[]> {
-    const records = await this.prisma.club.findMany({ orderBy: { createdAt: 'asc' }, include: { courts: true, members: true} });
+    const records = await this.prisma.club.findMany({
+      orderBy: { createdAt: 'asc' },
+      include: { courts: true, members: true, openingHoursRules: true },
+    });
     return records.map((record) => ClubMapper.toDomain(record));
   }
 
   async findById(id: string): Promise<Club | null> {
-    const record = await this.prisma.club.findUnique({ where: { id: id }, include: { courts: true, members: true , promotionRedemptions: true } });
+    const record = await this.prisma.club.findUnique({
+      where: { id },
+      include: { courts: true, members: true, openingHoursRules: true, promotionRedemptions: true },
+    });
     return record ? ClubMapper.toDomain(record) : null;
   }
 
@@ -30,15 +36,76 @@ export class PrismaClubRepository implements IClubRepository {
         await transaction.court.createMany({
           data: club.courts.map((court) => ClubMapper.toCourtPersistence(court)),
         });
+        await transaction.openingHoursRule.createMany({
+          data: club.openingHours.map(rule =>
+            ClubMapper.toOpeningHoursPersistence(rule, club.id, club.updatedAt),
+          ),
+        });
         return transaction.club.findUniqueOrThrow({
           where: { id: club.id },
-          include: { courts: true, members: true },
+          include: { courts: true, members: true, openingHoursRules: true },
         });
       });
       return ClubMapper.toDomain(record);
     } catch (error) {
       this.throwMappedError(error, club.name);
     }
+  }
+
+  async updateOpeningHours(club: Club): Promise<Club> {
+    const record = await this.prisma.$transaction(async transaction => {
+      await transaction.club.update({
+        where: { id: club.id },
+        data: { updatedAt: club.updatedAt },
+      });
+      const rules = club.openingHours;
+      const ruleIds = rules.map(rule => rule.id);
+      const existingRules = ruleIds.length > 0
+        ? await transaction.openingHoursRule.findMany({
+            where: { clubId: club.id, id: { in: ruleIds } },
+            select: { id: true },
+          })
+        : [];
+      const existingRuleIds = new Set(existingRules.map(rule => rule.id));
+
+      await transaction.openingHoursRule.deleteMany({
+        where: {
+          clubId: club.id,
+          ...(ruleIds.length > 0 ? { id: { notIn: ruleIds } } : {}),
+        },
+      });
+
+      const newRules = [];
+      for (const rule of rules) {
+        const data = ClubMapper.toOpeningHoursPersistence(rule, club.id, club.updatedAt);
+        if (existingRuleIds.has(rule.id)) {
+          await transaction.openingHoursRule.updateMany({
+            where: { id: rule.id, clubId: club.id },
+            data: {
+              weekdays: data.weekdays,
+              openingTime: data.openingTime,
+              closingTime: data.closingTime,
+              validFrom: data.validFrom,
+              validUntil: data.validUntil,
+              priority: data.priority,
+              updatedAt: data.updatedAt,
+            },
+          });
+        } else {
+          newRules.push(data);
+        }
+      }
+
+      if (newRules.length > 0) {
+        await transaction.openingHoursRule.createMany({ data: newRules });
+      }
+
+      return transaction.club.findUniqueOrThrow({
+        where: { id: club.id },
+        include: { courts: true, members: true, openingHoursRules: true },
+      });
+    });
+    return ClubMapper.toDomain(record);
   }
 
   async update(club: Club): Promise<Club> {
@@ -50,10 +117,8 @@ export class PrismaClubRepository implements IClubRepository {
           email: club.email,
           status: ClubMapper.toPersistence(club).status,
           slotDurationMinutes: club.slotDurationMinutes,
-          openingTime: club.openingTime,
-          closingTime: club.closingTime,
         },
-        include: { courts: true, members: true },
+        include: { courts: true, members: true, openingHoursRules: true },
       });
       return ClubMapper.toDomain(record);
     } catch (error) {

@@ -7,6 +7,7 @@ import {
   CourtStatus as PrismaCourtStatus,
   ClubRole as   PrismaClubRole,
   PromotionType as PrismaPromotionType,
+  OpeningHoursRule as PrismaOpeningHoursRule,
 } from '@prisma/client';
 import { Club, ClubStatus,  type ClubProps } from '../domain/club.aggregate.js';
 import { Court, CourtStatus } from '../domain/entity/court.entity.js';
@@ -15,6 +16,7 @@ import { ClubMember, ClubRole } from '../domain/entity/club.member.entity.js';
 import { PricingRulePriceMode, PricingRuleScope } from '../../club-pricing/domain/pricing-rule.entity.js';
 import { PrismaPricingRuleMapper } from '../../club-pricing/infrastructure/prisma-pricing-rule-mapper.js';
 import { PromotionType } from '../../promotions/domain/promotion-type.js';
+import { OpeningHoursRule } from '../domain/entity/opening-hours-rule.entity.js';
 
 // ==========================================
 // PRISMA SELECTION TYPES (PER READ MODELS)
@@ -27,8 +29,7 @@ export const clubSummarySelect = Prisma.validator<Prisma.ClubSelect>()({
   email: true,
   status: true,
   slotDurationMinutes: true,
-  openingTime: true,
-  closingTime: true,
+  openingHoursRules: true,
   position: true,
   racketPrice: true,
   members: true,
@@ -68,8 +69,9 @@ export const clubDetailSelect = Prisma.validator<Prisma.ClubSelect>()({
       isActive: true,
       createdAt: true,
       updatedAt: true,
-    }
-  }
+    },
+  },
+  openingHoursRules: true,
 });
 
 export type PrismaClubSummarySelect = Prisma.ClubGetPayload<{
@@ -83,6 +85,7 @@ export type PrismaClubDetailSelect = Prisma.ClubGetPayload<{
 export type PrismaClubWithCourts = PrismaClub & {
   courts: PrismaCourt[] 
   members: PrismaClubMamber[];
+  openingHoursRules?: PrismaOpeningHoursRule[];
 };
 
 
@@ -154,8 +157,15 @@ export class ClubMapper {
       timezone: record.timezone,
       racketPrice: this.toNumber(record.racketPrice),
       slotDurationMinutes: record.slotDurationMinutes,
-      openingTime: record.openingTime,
-      closingTime: record.closingTime,
+      openingHours: (record.openingHoursRules ?? []).map(rule => OpeningHoursRule.reconstitute({
+        id: rule.id,
+        weekdays: rule.weekdays,
+        openingTime: rule.openingTime,
+        closingTime: rule.closingTime,
+        validFrom: rule.validFrom?.toISOString().slice(0, 10) ?? null,
+        validUntil: rule.validUntil?.toISOString().slice(0, 10) ?? null,
+        priority: rule.priority,
+      })),
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
       members: (record.members ?? []).map((member) => ClubMember.reconstitute({
@@ -193,8 +203,6 @@ export class ClubMapper {
       timezone: club.timezone,
       racketPrice: new Prisma.Decimal(club.racketPrice),
       slotDurationMinutes: club.slotDurationMinutes,
-      openingTime: club.openingTime,
-      closingTime: club.closingTime,
       createdAt: club.createdAt,
       updatedAt: club.updatedAt,
     };
@@ -209,6 +217,24 @@ export class ClubMapper {
       price: new Prisma.Decimal(court.price),
       status: this.DOMAIN_TO_PRISMA_COURT_STATUS[court.status],
       offsetMinutes: court.offsetMinutes
+    };
+  }
+
+  static toOpeningHoursPersistence(
+    rule: OpeningHoursRule,
+    clubId: string,
+    updatedAt: Date,
+  ): Prisma.OpeningHoursRuleCreateManyInput {
+    return {
+      id: rule.id,
+      clubId,
+      weekdays: rule.weekdays,
+      openingTime: rule.openingTime,
+      closingTime: rule.closingTime,
+      validFrom: rule.validFrom ? new Date(`${rule.validFrom}T00:00:00.000Z`) : null,
+      validUntil: rule.validUntil ? new Date(`${rule.validUntil}T00:00:00.000Z`) : null,
+      priority: rule.priority,
+      updatedAt,
     };
   }
 
@@ -244,11 +270,20 @@ export class ClubMapper {
     const totalCourts = courts.length;
     const averagePrice = totalCourts > 0 ? Number((totalPrice / totalCourts).toFixed(2)) : 0;
 
-    const { courts: _, status, racketPrice, ...props } = record;
+    const { courts: _, openingHoursRules, status, racketPrice, ...props } = record;
 
     return {
       ...props,
       promotions: record.promotions.map(promotion => this.PRISMA_TO_DOMAIN_PROMOTION_TYPE[promotion]),
+      openingHours: openingHoursRules.map(rule => ({
+        id: rule.id,
+        weekdays: [...rule.weekdays],
+        openingTime: rule.openingTime,
+        closingTime: rule.closingTime,
+        validFrom: rule.validFrom?.toISOString().slice(0, 10) ?? null,
+        validUntil: rule.validUntil?.toISOString().slice(0, 10) ?? null,
+        priority: rule.priority,
+      })),
       status: this.PRISMA_TO_DOMAIN_CLUB_STATUS[status],
       courtsInDoor,
       courtsOutDoor,

@@ -6,6 +6,7 @@ import { USER_IREPOSITORY, type IUserRepository } from '../../user/infrastructur
 import { CLOCK_SERVICE, type IClockService } from '../../service/interface/IClockService.js';
 import { ClubResDto, ClubsResDto } from './../presentation/club.dto.js';
 import { ClubMember, ClubRole } from '../domain/entity/club.member.entity.js';
+import type { CreateOpeningHoursRule } from '../domain/entity/opening-hours-rule.entity.js';
 
 
 
@@ -18,8 +19,7 @@ export type CreateClubInput = {
   slotPrice: number;
   racketPrice: number;
   slotDurationMinutes: number; 
-  openingTime: string;         
-  closingTime: string;       
+  openingHours?: CreateOpeningHoursRule[];
   courtInDoor: number;
   courtOutDoor: number;
   members: {userId: string, role: ClubRole, permissions: string[]}[]
@@ -59,8 +59,7 @@ export class CreateClubUseCase {
         timezone :command.timezone,
         racketPrice: command.racketPrice,
         slotDurationMinutes :command.slotDurationMinutes,
-        openingTime :command.openingTime,
-        closingTime :command.closingTime,
+        openingHours: command.openingHours,
         createdAt :dateNow,
       },
       command.members,
@@ -112,7 +111,6 @@ export class GetClubByManagerUseCase {
     return club;
   }
 }
-
 
 export class GetClubStaffUseCase{
   constructor(@Inject(CLUB_IREPOSITORY) private readonly clubs: IClubRepository) {}

@@ -4,6 +4,7 @@ import {
   Controller,
   Get,
   InternalServerErrorException,
+  HttpException,
   NotFoundException,
   Param,
   ParseUUIDPipe,
@@ -29,7 +30,11 @@ import {
 } from '../application/club-use-cases.js';
 import { ClubConflictError, ClubNotFoundError } from '../domain/club-errors.js';
 import { Club } from '../domain/club.aggregate.js';
-import { CreateClubDto, ClubsResDto, UpdateClubDto, ClubResDto } from './club.dto.js';
+import {
+  CreateClubDto,
+  ClubsResDto,
+  ClubResDto,
+} from './club.dto.js';
 import { Auth } from '../../auth/infrastructure/decorators/auth.decorator.js';
 
 @ApiTags('clubs')
@@ -40,7 +45,6 @@ export class ClubsController {
     private readonly createClub: CreateClubUseCase,
     private readonly listClubs: ListClubsUseCase,
     private readonly getClub: GetClubUseCase,
-    private readonly getClubManager: GetClubByManagerUseCase,
     // private readonly updateClub: UpdateClubUseCase,
     // private readonly deleteClub: DeleteClubUseCase,
   ) {}
@@ -52,12 +56,12 @@ export class ClubsController {
     return await this.listClubs.execute();
   }
 
-  @Get(':id')
+  @Get(':clubId')
   @ApiOperation({ summary: 'Get a club by id' })
   @ApiOkResponse({ type: ClubsResDto })
   @ApiBadRequestResponse({ description: 'Invalid UUID' })
   @ApiNotFoundResponse({ description: 'Club not found' })
-  async findOne(@Param('id', new ParseUUIDPipe()) id: string): Promise<ClubResDto> {
+  async findOne(@Param('clubId', new ParseUUIDPipe()) id: string): Promise<ClubResDto> {
     try {
       return await this.getClub.execute(id);
     } catch (error) {
@@ -83,8 +87,14 @@ export class ClubsController {
         slotPrice:  body.slotPrice,
         racketPrice: body.racketPrice,
         slotDurationMinutes: body.slotDurationMinutes, 
-        openingTime: body.openingTime, 
-        closingTime: body.closingTime, 
+        openingHours: body.openingHours?.map(rule => ({
+          weekdays: rule.weekdays,
+          openingTime: rule.openingTime,
+          closingTime: rule.closingTime,
+          validFrom: rule.validFrom ?? null,
+          validUntil: rule.validUntil ?? null,
+          priority: rule.priority,
+        })),
         courtInDoor: body.courtInDoor,
         courtOutDoor: body.courtOutDoor,
         members: body.members
@@ -138,9 +148,10 @@ export class ClubsController {
 
     averagePrice /= (courtsInDoor + courtsOutDoor)
 
-    var { courts, updatedAt, createdAt, timezone, ...prop} = club.toPrimitives();
+    var { courts, updatedAt, createdAt, timezone, openingHours: _openingHours, ...prop} = club.toPrimitives();
     return { 
       ...prop, 
+      openingHours: club.openingHours.map(rule => rule.toPrimitives()),
       promotions: [...club.promotions],
       courtsInDoor: courtsInDoor,
       courtsOutDoor: courtsOutDoor,
@@ -148,6 +159,9 @@ export class ClubsController {
   }
 
   private toHttpError(error: unknown): Error {
+    if (error instanceof HttpException) {
+      return error;
+    }
     if (error instanceof ClubNotFoundError) {
       return new NotFoundException(error.message);
     }

@@ -81,14 +81,7 @@ export class CreateBookingUseCase {
       throw new NotFoundException(`Court with ID ${input.courtId} does not exist in club ${input.clubId}.`);
     }
 
-    court.validateSlotOperatingHours(
-      input.startsAt, 
-      endsAtUTC.toISOString(), 
-      club.timezone, 
-      club.openingTime, 
-      club.closingTime, 
-      club.slotDurationMinutes
-    );
+    club.validateCourtSlot(input.courtId, input.startsAt, endsAtUTC.toISOString());
     
     const [startAtUTC] = club.convertInTimeZone([input.startsAt]);
     

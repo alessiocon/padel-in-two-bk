@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import {
   BookingCreatedEvent,
+  BookingCancelledByScheduleEvent,
   BookingEvent,
   BookingMatchProposedEvent,
   BookingMatchRespondedEvent,
@@ -31,6 +32,15 @@ export class BookingListener {
   @OnEvent('booking.created', { async: true })
   async handleBookingCreated(event: BookingCreatedEvent): Promise<void> {
     await this.notify(event, 'Nuova prenotazione', `${event.actorUsername} ha creato una prenotazione.`, 'created');
+  }
+
+  @OnEvent('booking.cancelled-by-schedule', { async: true })
+  async handleBookingCancelledBySchedule(event: BookingCancelledByScheduleEvent): Promise<void> {
+    await this.notify(
+      event,
+      'Prenotazione annullata',
+      `La prenotazione è stata annullata a causa di una modifica degli orari del club. Motivo: ${event.reason}`,
+    );
   }
 
   @OnEvent('booking.player.invited', { async: true })

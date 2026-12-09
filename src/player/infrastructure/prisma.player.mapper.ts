@@ -40,6 +40,10 @@ export abstract class PlayerMapper {
       matchesPlayed: raw.matchesPlayed,
       wins: raw.wins,
       losses: raw.losses,
+      setsWon: raw.setsWon,
+      setsLost: raw.setsLost,
+      gamesWon: raw.gamesWon,
+      gamesLost: raw.gamesLost,
       reliabilityScore: raw.reliabilityScore.toNumber(),
       createdAt: raw.createdAt,
       updatedAt: raw.updatedAt,
@@ -55,8 +59,11 @@ export abstract class PlayerMapper {
         playerId: raw.playerId, 
         bookingMatchId: raw.bookingMatchId,
         tournamentMatchId: raw.tournamentMatchId,
-        levelBefore: raw.levelAfter.toNumber(),
+        levelBefore: raw.levelBefore.toNumber(),
         levelAfter: raw.levelAfter.toNumber(),
+        won: raw.won,
+        teamLevel: raw.teamLevel,
+        opponentLevel: raw.opponentLevel,
         createdAt: raw.createdAt  
       });
   }

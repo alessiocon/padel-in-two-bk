@@ -7,6 +7,41 @@ import { ClubRole } from '../domain/entity/club.member.entity.js';
 import { Type } from 'class-transformer';
 import { PricingRuleResponseDto as PricingRuleResDto } from '../../club-pricing/presentation/pricing-rule.dto.js';
 
+export class OpeningHoursRuleDto {
+  @ApiProperty({ type: [Number], example: [1, 2, 3, 4, 5], description: 'Giorni ISO: lunedì=1, domenica=7' })
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  @Max(7, { each: true })
+  weekdays!: number[];
+
+  @ApiProperty({ example: '08:00' })
+  @IsString()
+  @Matches(/^([01]\d|2[0-3]):([0-5]\d)$/)
+  openingTime!: string;
+
+  @ApiProperty({ example: '11:00' })
+  @IsString()
+  @Matches(/^([01]\d|2[0-3]):([0-5]\d)$/)
+  closingTime!: string;
+
+  @ApiPropertyOptional({ example: '2026-12-25', nullable: true })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  validFrom?: string | null;
+
+  @ApiPropertyOptional({ example: '2026-12-25', nullable: true })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  validUntil?: string | null;
+
+  @ApiPropertyOptional({ example: 1, default: 0 })
+  @IsOptional()
+  @IsInt()
+  priority: number = 0;
+}
+
 export class CreateClubDto {
   @ApiProperty({ example: 'Padel Milano' })
   @IsString()
@@ -64,22 +99,13 @@ export class CreateClubDto {
   @IsPositive()
   slotDurationMinutes: number = 90;
 
-  @ApiPropertyOptional({ example: '08:00', default: '08:00' })
+  @ApiPropertyOptional({ type: [OpeningHoursRuleDto] })
   @IsOptional()
-  @IsString()
-  @Matches(/^([01]\d|2[0-3]):([0-5]\d)$/, {
-    message: 'openingTime must be in HH:mm format',
-  })
-  openingTime: string = '08:00';
-
-  @ApiPropertyOptional({ example: '23:00', default: '23:00' })
-  @IsOptional()
-  @IsString()
-  @Matches(/^([01]\d|2[0-3]):([0-5]\d)$/, {
-    message: 'closingTime must be in HH:mm format',
-  })
-  closingTime: string = '23:00';
-  
+  @IsArray()
+  @ArrayNotEmpty()
+  @ValidateNested({ each: true })
+  @Type(() => OpeningHoursRuleDto)
+  openingHours?: OpeningHoursRuleDto[];
 
   @IsArray({ message: 'Members must be an array' })
   @ArrayNotEmpty({ message: 'At least one member must be provided' })
@@ -122,6 +148,46 @@ export class UpdateClubDto {
   status?: ClubStatus;
 }
 
+export class UpdateOpeningHoursDto {
+  @ApiProperty({ type: [OpeningHoursRuleDto] })
+  @IsArray()
+  @ArrayNotEmpty()
+  @ValidateNested({ each: true })
+  @Type(() => OpeningHoursRuleDto)
+  rules!: OpeningHoursRuleDto[];
+}
+
+export class OpeningHoursRuleResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ type: [Number], example: [1, 2, 3, 4, 5] })
+  weekdays!: number[];
+
+  @ApiProperty({ example: '08:00' })
+  openingTime!: string;
+
+  @ApiProperty({ example: '11:00' })
+  closingTime!: string;
+
+  @ApiPropertyOptional({ example: '2026-12-25', nullable: true })
+  validFrom!: string | null;
+
+  @ApiPropertyOptional({ example: '2026-12-25', nullable: true })
+  validUntil!: string | null;
+
+  @ApiProperty({ example: 0 })
+  priority!: number;
+}
+
+export class UpdateOpeningHoursResponseDto {
+  @ApiProperty({ type: [OpeningHoursRuleResponseDto] })
+  openingHours!: OpeningHoursRuleResponseDto[];
+
+  @ApiProperty({ type: Number, description: 'Prenotazioni future annullate dopo la modifica' })
+  cancelledBookings!: number;
+}
+
 export class ClubCourtDto {
   id: string;
   clubId: string;
@@ -151,12 +217,6 @@ export class ClubsResDto {
   @ApiProperty({ type: Number, example: 90 })
   slotDurationMinutes: number = 90;
 
-  @ApiProperty({ type: String, example: '08:00' })
-  openingTime: string = '08:00';
-
-  @ApiProperty({ type: String, example: '23:00' })
-  closingTime: string = '23:00';
-
   @ApiProperty({ type: String, example: 'via aldo roma, n29' })
   position: string;
 
@@ -178,6 +238,8 @@ export class ClubsResDto {
   members: ClubMemberResDto[];
   // @ApiProperty({ enum: PromotionType, isArray: true })
   promotions!: PromotionType[];
+  @ApiProperty({ type: [OpeningHoursRuleResponseDto] })
+  openingHours!: OpeningHoursRuleResponseDto[];
 }
 
 export class ClubMemberResDto {
@@ -201,12 +263,6 @@ export class ClubResDto {
 
   @ApiProperty({ type: Number, example: 90 })
   slotDurationMinutes: number = 90;
-
-  @ApiProperty({ type: String, example: '08:00' })
-  openingTime: string = '08:00';
-
-  @ApiProperty({ type: String, example: '23:00' })
-  closingTime: string = '23:00';
 
   @ApiProperty({ type: String, example: 'via aldo roma, n29' })
   position: string;
@@ -232,7 +288,7 @@ export class ClubResDto {
 
   @ApiProperty({ enum: PromotionType, isArray: true })
   promotions!: PromotionType[];
+
+  @ApiProperty({ type: [OpeningHoursRuleResponseDto] })
+  openingHours!: OpeningHoursRuleResponseDto[];
 }
-
-
-

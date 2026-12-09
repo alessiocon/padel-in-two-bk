@@ -1,0 +1,1 @@
+ALTER TABLE "player_level_history" DROP COLUMN "formula_version";

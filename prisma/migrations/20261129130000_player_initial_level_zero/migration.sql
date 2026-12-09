@@ -1,0 +1,1 @@
+ALTER TABLE "players" ALTER COLUMN "level" SET DEFAULT 0.00;

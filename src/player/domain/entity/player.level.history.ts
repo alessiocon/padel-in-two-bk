@@ -5,6 +5,9 @@ export type PlayerLevelHistoryProps = {
   readonly tournamentMatchId?: string | null;
   readonly levelBefore: number;
   readonly levelAfter: number;
+  readonly won?: boolean | null;
+  readonly teamLevel?: number | null;
+  readonly opponentLevel?: number | null;
   readonly createdAt: Date;
 };
 
@@ -35,6 +38,9 @@ export class PlayerLevelHistory {
   get tournamentMatchId(): string | null | undefined { return this.props.tournamentMatchId; }
   get levelBefore(): number { return this.props.levelBefore; }
   get levelAfter(): number { return this.props.levelAfter; }
+  get won(): boolean | null { return this.props.won ?? null; }
+  get teamLevel(): number | null { return this.props.teamLevel ?? null; }
+  get opponentLevel(): number | null { return this.props.opponentLevel ?? null; }
   get createdAt(): Date { return new Date(this.props.createdAt); }
 
   public toPrimitives() {
@@ -45,8 +51,8 @@ export class PlayerLevelHistory {
     if (!props.id || !props.playerId) {
       throw new Error('PlayerLevelHistory requires an id and a playerId');
     }
-    if (props.levelBefore < 1.00 || props.levelAfter < 1.00) {
-      throw new Error('Player levels cannot be less than 1.00');
+    if (!Number.isFinite(props.levelBefore) || !Number.isFinite(props.levelAfter) || props.levelBefore < 0 || props.levelAfter < 0) {
+      throw new Error('Player levels cannot be negative or non-finite');
     }
     if (!props.bookingMatchId && !props.tournamentMatchId) {
       throw new Error('PlayerLevelHistory must be linked to either a booking match or a tournament match');

@@ -20,6 +20,7 @@ export type PublicBookingJoinResult = {
 export interface IBookingRepository {
   create(booking: Booking): Promise<BookingQuickResDto>;
   findById(id: string): Promise<Booking>;
+  findFutureActiveByClub(clubId: string, from: Date): Promise<Booking[]>;
   // findAllByClubId(clubId: string, query: string): Promise<Booking[]>;
   hasOverlappingBooking(courtId: string, startsAt: Date, endsAt: Date, excludeBookingId?: string): Promise<void>;
   isUsersFreeForBooking( playerId: string[], startsAt: Date,  endsAt: Date,  excludeBookingId?: string): Promise<boolean>;

@@ -9,6 +9,7 @@ export interface IClubRepository {
   findById(id: string): Promise<Club | null>;
   create(club: Club): Promise<Club>;
   update(club: Club): Promise<Club>;
+  updateOpeningHours(club: Club): Promise<Club>;
   delete(id: string): Promise<void>;
 
   RO_findAll(): Promise<ClubsResDto[]>;

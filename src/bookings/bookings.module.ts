@@ -17,12 +17,14 @@ import { SaveBookingMatchService } from './application/save-booking-match.servic
 import { BOOKING_MATCH_UNIT_OF_WORK } from './application/booking-match.unit-of-work.js';
 import { PrismaBookingMatchUnitOfWork } from './infrastructure/prisma-booking-match.unit-of-work.js';
 import { BookingMatchController } from './presentation/controller/booking.controller.match.js';
+import { RecordBookingMatchResultService } from '../player/application/record-booking-match-result.service.js';
 
 @Module({
   imports: [ClubsModule, PlayersModule, ClubPricingModule, PromotionsModule],
   controllers: [BookingsController, BookingMatchController, BookingUserController, BookingJoinController],
   providers: [
     SaveBookingMatchService,
+    RecordBookingMatchResultService,
     { provide: BOOKING_MATCH_UNIT_OF_WORK, useClass: PrismaBookingMatchUnitOfWork },
     PrismaBookingRepository,
     { provide: BOOKING_IREPOSITORY, useExisting: PrismaBookingRepository },

@@ -8,6 +8,12 @@ export abstract class BookingEvent {
 
 export class BookingCreatedEvent extends BookingEvent {}
 
+export class BookingCancelledByScheduleEvent extends BookingEvent {
+  constructor(bookingId: string, actorId: string, public readonly reason: string) {
+    super(bookingId, actorId, 'Il club');
+  }
+}
+
 export class BookingPlayerInvitedEvent extends BookingEvent {
   constructor(bookingId: string, actorId: string, actorUsername: string, public readonly playerId: string) {
     super(bookingId, actorId, actorUsername);

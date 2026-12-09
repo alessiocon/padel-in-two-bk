@@ -63,6 +63,24 @@ export class PrismaBookingRepository implements IBookingRepository {
     return BookingMapper.prismaBookingToDomain(record);
   }
 
+  async findFutureActiveByClub(clubId: string, from: Date): Promise<Booking[]> {
+    const records = await this.prisma.booking.findMany({
+      where: {
+        clubId,
+        status: { in: ['PENDING', 'RESERVED', 'CONFIRMED'] },
+        startsAt: { gt: from },
+      },
+      orderBy: { startsAt: 'asc' },
+      include: {
+        teams: { include: { players: true } },
+        logs: { orderBy: { createdAt: 'desc' } },
+        match: { include: { sets: true } },
+        court: { select: { size: true } },
+      },
+    });
+    return records.map(record => BookingMapper.prismaBookingToDomain(record));
+  }
+
 
   //QUESTO é IN READONLY
   // async findAllByClubId(clubId: string, query: string): Promise<Booking[]> {

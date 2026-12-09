@@ -3,10 +3,14 @@ model Player {
   userId           String       @unique @map("user_id") @db.Uuid
   
   // -- Campi di Livello e Statistiche (incorporati senza tabelle extra) --
-  level            Decimal      @default(1.00) @db.Decimal(3, 2) // es. 3.50
+  level            Decimal      @default(0.00) @db.Decimal(3, 2) // es. 3.50
   matchesPlayed    Int          @default(0) @map("matches_played")
   wins             Int          @default(0)
   losses           Int          @default(0)
+  setsWon          Int          @default(0) @map("sets_won")
+  setsLost         Int          @default(0) @map("sets_lost")
+  gamesWon         Int          @default(0) @map("games_won")
+  gamesLost        Int          @default(0) @map("games_lost")
   reliabilityScore Decimal      @default(100.00) @map("reliability_score") @db.Decimal(5, 2)
 
   createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz
@@ -34,6 +38,9 @@ model PlayerLevelHistory {
 
   levelBefore           Decimal             @map("level_before") @db.Decimal(3, 2)
   levelAfter            Decimal             @map("level_after") @db.Decimal(3, 2)
+  won                   Boolean?
+  teamLevel             Float?              @map("team_level")
+  opponentLevel         Float?              @map("opponent_level")
   createdAt             DateTime            @default(now()) @map("created_at") @db.Timestamptz
 
   player                Player              @relation(fields: [playerId], references: [id], onDelete: Cascade)
@@ -41,5 +48,6 @@ model PlayerLevelHistory {
   tournamentMatch       TournamentMatch?    @relation("TournamentLevel" ,fields: [tournamentMatchId], references: [id], onDelete: SetNull)
 
   @@index([playerId])
+  @@unique([playerId, bookingMatchId])
   @@map("player_level_history")
 }

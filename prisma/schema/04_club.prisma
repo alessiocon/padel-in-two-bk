@@ -24,8 +24,6 @@ model Club {
   position            String       @default("") @db.VarChar(150)
   racketPrice         Decimal      @default(0.00) @map("racket_price") @db.Decimal(10, 2)
   slotDurationMinutes Int          @default(90) @map("slot_duration_minutes")
-  openingTime         String       @default("08:00") @map("opening_time") @db.VarChar(5)
-  closingTime         String       @default("23:00") @map("closing_time") @db.VarChar(5)
   createdAt           DateTime     @default(now()) @map("created_at") @db.Timestamptz
   updatedAt           DateTime     @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -33,11 +31,30 @@ model Club {
   members             ClubMember[] @relation("MembersClub")
   courts   Court[]
   bookings Booking[]
+  openingHoursRules OpeningHoursRule[]
   pricingRules ClubPricingRule[]
   promotions PromotionType[] @default([])
   promotionRedemptions PromotionRedemption[]
 
   @@map("clubs")
+}
+
+model OpeningHoursRule {
+  id          String   @id @default(uuid()) @db.Uuid
+  clubId      String   @map("club_id") @db.Uuid
+  weekdays    Int[]    @default([])
+  openingTime String   @map("opening_time") @db.VarChar(5)
+  closingTime String   @map("closing_time") @db.VarChar(5)
+  validFrom   DateTime? @map("valid_from") @db.Date
+  validUntil  DateTime? @map("valid_until") @db.Date
+  priority    Int      @default(0)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  club        Club     @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@index([clubId, priority])
+  @@map("club_opening_hours")
 }
 
 model Court {

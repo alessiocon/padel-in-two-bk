@@ -4,6 +4,8 @@ import { ClubMember, ClubRole } from './entity/club.member.entity.js';
 import { PricingRule } from '../../club-pricing/domain/pricing-rule.entity.js';
 import { Money } from '../../club-pricing/domain/money.value-object.js';
 import { PromotionType } from '../../promotions/domain/promotion-type.js';
+import { CreateOpeningHoursRule, OpeningHoursRule } from './entity/opening-hours-rule.entity.js';
+import { OpeningHoursRuleNotFoundError, OpeningHoursViolationError } from './opening-hours-errors.js';
 
 export enum ClubStatus { ACTIVE = "ACTIVE", INACTIVE = "INACTIVE" }
 
@@ -16,8 +18,7 @@ export type ClubProps = {
   timezone: string;
   racketPrice: number;
   slotDurationMinutes: number; 
-  openingTime: string;          
-  closingTime: string;          
+  openingHours: OpeningHoursRule[];
   createdAt: Date;
   updatedAt: Date;
   courts: Court[];
@@ -29,7 +30,7 @@ export class Club {
   private constructor(private props: ClubProps) {
     Club.validateName(props.name);
     Club.validateMembers(props.members);
-    Club.validateClubTime(props.openingTime, props.closingTime, props.slotDurationMinutes);
+    Club.validateSlotDuration(props.slotDurationMinutes);
     Club.validateRacketPrice(props.racketPrice);
     if (props.courts.length <= 0) {
       throw new Error('Total courts cannot be 0');
@@ -37,7 +38,9 @@ export class Club {
   }
 
   static create(
-    input: Omit<ClubProps, 'id' | 'status' | 'updatedAt' | 'courts' | 'members'>,
+    input: Omit<ClubProps, 'id' | 'status' | 'updatedAt' | 'courts' | 'members' | 'openingHours'> & {
+      openingHours?: readonly CreateOpeningHoursRule[];
+    },
     members: {userId: string, role: ClubRole, permissions: string[]}[],
     slotPrice: number,
     courtsIndoor: number = 1,
@@ -48,8 +51,15 @@ export class Club {
     const indoorCourts = Club.createCourtsEntities(clubId, courtsIndoor, slotPrice,  size, true);
     const outdoorCourts = Club.createCourtsEntities(clubId,courtsOutdoor, slotPrice, size,  false, indoorCourts.length);
     const membersEntites = Club.createMemberEntities(clubId, input.createdAt, members )
-    
     const allCourts = [...indoorCourts, ...outdoorCourts];
+    const openingHours = (input.openingHours ?? [{
+      weekdays: [1, 2, 3, 4, 5, 6, 7],
+      openingTime: '08:00',
+      closingTime: '23:00',
+      validFrom: null,
+      validUntil: null,
+      priority: 0,
+    }]).map(rule => OpeningHoursRule.create(rule));
 
     return new Club({
       id: clubId,
@@ -60,8 +70,7 @@ export class Club {
       timezone: input.timezone,
       racketPrice: input.racketPrice,
       slotDurationMinutes: input.slotDurationMinutes,
-      openingTime: input.openingTime,
-      closingTime: input.closingTime,
+      openingHours,
       createdAt: input.createdAt,
       updatedAt: input.createdAt,
       courts: allCourts,
@@ -70,9 +79,14 @@ export class Club {
     });
   }
 
-  static reconstitute(props: ClubProps & { courts: CourtProps[] | Court[] }): Club {
+  static reconstitute(props: Omit<ClubProps, 'courts'> & {
+    courts: CourtProps[] | Court[];
+  }): Club {
     const courts = props.courts.map(c => 
       c instanceof Court ? c : Court.reconstitute(c)
+    );
+    const openingHours = props.openingHours.map(rule =>
+      rule instanceof OpeningHoursRule ? rule : OpeningHoursRule.reconstitute(rule),
     );
 
     return new Club({
@@ -80,8 +94,7 @@ export class Club {
       name: props.name.trim(),
       courts,
       slotDurationMinutes: props.slotDurationMinutes ?? 90,
-      openingTime: props.openingTime ?? '08:00',
-      closingTime: props.closingTime ?? '23:00',
+      openingHours,
     });
   }
 
@@ -94,8 +107,7 @@ export class Club {
   get courts(): Court[] { return [...this.props.courts]; }
   get members(): ClubMember[] { return [...this.props.members]; }
   get slotDurationMinutes(): number { return this.props.slotDurationMinutes; }
-  get openingTime(): string { return this.props.openingTime; }
-  get closingTime(): string { return this.props.closingTime; }
+  get openingHours(): OpeningHoursRule[] { return [...this.props.openingHours]; }
   get position(): string { return this.props.position; }
   get timezone(): string { return this.props.timezone; }
   get racketPrice(): number { return this.props.racketPrice; }
@@ -147,11 +159,28 @@ export class Club {
     return totalPrice.toNumberRoundedToCents();
   }
 
-  updateTimeClubSchedule(openingTime: string, closingTime: string, slotDurationMinutes: number): void {
-    Club.validateClubTime(openingTime, closingTime, slotDurationMinutes);
-    this.props.openingTime = openingTime;
-    this.props.closingTime = closingTime;
-    this.props.slotDurationMinutes = slotDurationMinutes;
+  replaceOpeningHours(rules: readonly CreateOpeningHoursRule[]): void {
+    const openingHours = rules.map(rule => OpeningHoursRule.create(rule));
+    this.props.openingHours = openingHours;
+    this.touch();
+  }
+
+  addOpeningHoursRule(rule: CreateOpeningHoursRule): OpeningHoursRule {
+    const openingHoursRule = OpeningHoursRule.create(rule);
+    this.props.openingHours.push(openingHoursRule);
+    this.touch();
+    return openingHoursRule;
+  }
+
+  removeOpeningHoursRule(ruleId: string): void {
+    const index = this.props.openingHours.findIndex(rule => rule.id === ruleId);
+    if (index === -1) throw new OpeningHoursRuleNotFoundError(ruleId);
+    this.props.openingHours.splice(index, 1);
+    this.touch();
+  }
+
+  clearOpeningHours(): void {
+    this.props.openingHours = [];
     this.touch();
   }
 
@@ -232,14 +261,40 @@ export class Club {
     if (!court) {
       throw new Error(`Court with ID ${courtId} not found in this club.`);
     }
-    court.validateSlotOperatingHours(
-      startsAt, 
-      endsAt, 
-      this.timezone, 
-      this.openingTime, 
-      this.closingTime, 
-      this.slotDurationMinutes
+    const start = DateTime.fromISO(startsAt, { zone: this.timezone });
+    const end = DateTime.fromISO(endsAt, { zone: this.timezone });
+    if (!start.isValid || !end.isValid || end <= start) {
+      throw new Error('Invalid booking date/time interval');
+    }
+
+    const date = start.toISODate();
+    if (!date) throw new Error('Invalid booking date/time interval');
+    const applicableRules = this.props.openingHours.filter(rule =>
+      rule.appliesOn(date, start.weekday),
     );
+    const priority = applicableRules.reduce(
+      (highest, rule) => Math.max(highest, rule.priority),
+      Number.NEGATIVE_INFINITY,
+    );
+    const effectiveRules = applicableRules.filter(rule => rule.priority === priority);
+
+    const fitsOpeningWindow = effectiveRules.some(rule => {
+      const [openingHour, openingMinute] = rule.openingTime.split(':').map(Number);
+      const [closingHour, closingMinute] = rule.closingTime.split(':').map(Number);
+      const windowStart = start.startOf('day')
+        .set({ hour: openingHour, minute: openingMinute })
+        .plus({ minutes: court.offsetMinutes });
+      let windowEnd = start.startOf('day')
+        .set({ hour: closingHour, minute: closingMinute });
+      if (windowEnd <= windowStart) windowEnd = windowEnd.plus({ days: 1 });
+      return start >= windowStart &&
+        end <= windowEnd &&
+        start.diff(windowStart, 'minutes').minutes % this.slotDurationMinutes === 0;
+    });
+
+    if (!fitsOpeningWindow) {
+      throw new OpeningHoursViolationError();
+    }
   }
 
   private static createCourtsEntities(
@@ -305,11 +360,7 @@ export class Club {
     return normalized;
   }
 
-  private static validateClubTime(openingTime: string, closingTime: string, slotDurationMinutes: number): void {
-    const timeRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
-    if (!timeRegex.test(openingTime) || !timeRegex.test(closingTime)) {
-      throw new Error('Opening and closing times must be in HH:mm format');
-    }
+  private static validateSlotDuration(slotDurationMinutes: number): void {
     if (slotDurationMinutes <= 0 || slotDurationMinutes % 15 !== 0) {
       throw new Error('Slot duration must be a positive multiple of 15 minutes');
     }
