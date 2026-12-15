@@ -1,9 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
-import { MatchScore, SetScoreProps } from './valueObject/matchScore.value.js';
+import { MatchScore } from './valueObject/matchScore.value.js';
+import { MatchFormat } from '../../match/domain/valueObject/match.rules.value.js';
+import { MatchStatus } from '../../match/domain/match.aggregate.js';
 
-
-export enum MatchFormat { SINGLE_SET = 'SINGLE_SET', BEST_OF_3 = 'BEST_OF_3'}
-export enum MatchStatus { SCHEDULED = 'SCHEDULED', IN_PROGRESS = 'IN_PROGRESS', COMPLETED = 'COMPLETED', CANCELLED = 'CANCELLED'}
+export { MatchFormat } from '../../match/domain/valueObject/match.rules.value.js';
+export { MatchStatus } from '../../match/domain/match.aggregate.js';
 
 export interface TournamentMatchProps {
   id: string;
@@ -110,7 +111,7 @@ export class TournamentMatch {
     this.props.updatedAt = updatedAt;
   }
 
-  public recordScore(sets: SetScoreProps[], format: MatchFormat, updatedAt: Date): void {
+  public recordScore(score: MatchScore, updatedAt: Date): void {
     if (this.props.status === MatchStatus.CANCELLED) {
       throw new BadRequestException('Cannot record score for a cancelled match.');
     }
@@ -119,7 +120,7 @@ export class TournamentMatch {
       throw new BadRequestException('Cannot record score without teams assigned.');
     }
 
-    const newScore = MatchScore.create(sets, format);
+    const newScore = score;
     const winnerId = newScore.calculateWinner(this.props.team1Id, this.props.team2Id);
 
     if (!winnerId) {

@@ -59,7 +59,7 @@ export class CancelPrenotationUseCase {
         input.userId
     );
 
-    const savedBooking = await this.repository.update(updatedBooking);
+    const savedBooking = await this.repository.update(updatedBooking, booking.updatedAt);
     if (input.isStaff) {
       this.eventEmitter.emit('booking.staff.responded', new BookingStaffRespondedEvent(
         input.bookingId, input.userId, input.username, false, input.reason,

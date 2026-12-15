@@ -39,9 +39,10 @@ export class IsAcceptedBookingByUserUseCase {
       }
     }
 
+    const expectedUpdatedAt = booking.updatedAt;
     booking = booking.isAcceptedBookingByUser(input.userId, player.id, input.username, input.isAccepted, now);
     
-    const savedBooking = await this.bookingRepository.update(booking);
+    const savedBooking = await this.bookingRepository.update(booking, expectedUpdatedAt);
 
     this.eventEmitter.emit('booking.player.responded', new BookingPlayerRespondedEvent(
       input.bookingId, input.userId, input.username, input.isAccepted,

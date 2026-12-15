@@ -175,7 +175,6 @@ export class PrismaTournamentRepository implements TournamentRepository {
             setNumber: set.setNumber,
             team1Games: set.team1Games,
             team2Games: set.team2Games,
-            tieBreak: set.tieBreak,
           })),
         });
       }

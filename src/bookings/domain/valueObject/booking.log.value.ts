@@ -1,4 +1,4 @@
-import { BookingSetScoreProps } from "./booking.score.value.js";
+import type { MatchSetScoreProps } from "../../../match/domain/valueObject/match.score.value.js";
 
 export enum BookingEventType {
   CREATED = "CREATED",
@@ -151,13 +151,13 @@ export class BookingLogs {
     username: string;
     isStaff: boolean
     createdAt: Date;
-    sets: BookingSetScoreProps[]
+    sets: readonly MatchSetScoreProps[]
   }): BookingLogs {
 
     const setsDetails = input.sets
       .map(
         (set) =>
-          `Set ${set.setNumber}: ${set.team1Games} - ${set.team2Games}${set.tieBreak ? " [Tie-break]" : ""}`
+          `Set ${set.setNumber}: ${set.team1Games} - ${set.team2Games}`
       )
       .join("\n");
 

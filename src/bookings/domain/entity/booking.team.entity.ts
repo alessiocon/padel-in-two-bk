@@ -139,8 +139,8 @@ export class BookingTeam {
     if (!props.bookingId) {
       throw new Error('BookingTeam must belong to a booking.');
     }
-    if (typeof props.teamNumber !== 'number' || props.teamNumber < 1) {
-      throw new Error('Team number must be a valid positive integer.');
+    if (props.teamNumber !== 1 && props.teamNumber !== 2) {
+      throw new Error('Team number must be 1 or 2.');
     }
     if (!props.teamName || props.teamName.trim() === '') {
       throw new Error('BookingTeam requires a valid team name.');

@@ -440,7 +440,6 @@ export class TournamentMapper {
         setNumber: set.setNumber,
         team1Games: set.team1Games,
         team2Games: set.team2Games,
-        tieBreak: set.tieBreak
       })
     });
 
@@ -474,7 +473,6 @@ export class TournamentMapper {
         setNumber: set.setNumber,
         team1Games: set.team1Games,
         team2Games: set.team2Games,
-        tieBreak: set.tieBreak
       })
   });
 

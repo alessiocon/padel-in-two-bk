@@ -101,8 +101,6 @@
     setNumber   Int             @map("set_number") // 1, 2, 3
     team1Games  Int             @default(0) @map("team1_games")
     team2Games  Int             @default(0) @map("team2_games")
-    tieBreak    Boolean         @default(false) @map("tie_break")
-
     match       TournamentMatch @relation("TournamentSet" ,fields: [matchId], references: [id], onDelete: Cascade)
 
     @@unique([matchId, setNumber])

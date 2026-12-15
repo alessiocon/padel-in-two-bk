@@ -18,7 +18,17 @@ Responsible for:
 - Reservations
 - Scheduling
 - Availability
-- Match
+- Participants and result approval
+
+---
+
+## Match
+
+Responsible for:
+
+- Shared match lifecycle
+- Match rules, score validation, and sporting outcome
+- Match cancellation without a sporting winner
 
 ---
 
@@ -36,7 +46,7 @@ Responsible for:
 
 ## Tournament
 
-- Match
+- Competition-specific match scheduling and team mapping
 - Events
 
 ---

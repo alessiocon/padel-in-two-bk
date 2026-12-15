@@ -1,8 +1,8 @@
-import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { ForbiddenException, Inject, Injectable } from "@nestjs/common";
 import { GetClubStaffUseCase } from "../../clubs/application/club-use-cases.js";
 import { CLOCK_SERVICE, type IClockService } from "../../service/interface/IClockService.js";
 import { BOOKING_IREPOSITORY, type IBookingRepository } from "../infrastructure/booking-IRepository.js";
-import { BookingDetailResDto, BookingMatchResDto } from "../presentation/booking.dto.js";
+import { SaveBookingMatchService } from './save-booking-match.service.js';
 
 
 export type AcceptMatchProposeUseCaseInput = {
@@ -19,7 +19,8 @@ export class MatchRemoveProposeUseCase {
   constructor(
     @Inject(BOOKING_IREPOSITORY) private readonly bookingRepository: IBookingRepository,
     @Inject(CLOCK_SERVICE) private readonly clock: IClockService,
-    private readonly getClubStaffUseCase : GetClubStaffUseCase
+    private readonly getClubStaffUseCase : GetClubStaffUseCase,
+    private readonly saveBookingMatch: SaveBookingMatchService,
   ) {}
 
     async execute(input: AcceptMatchProposeUseCaseInput): Promise<void> {
@@ -37,6 +38,6 @@ export class MatchRemoveProposeUseCase {
           time
         })
         
-        await this.bookingRepository.deleteMatch(updatedBooking);
+        await this.saveBookingMatch.execute(booking, updatedBooking);
     }
 }

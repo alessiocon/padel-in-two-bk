@@ -18,9 +18,10 @@ import { BOOKING_MATCH_UNIT_OF_WORK } from './application/booking-match.unit-of-
 import { PrismaBookingMatchUnitOfWork } from './infrastructure/prisma-booking-match.unit-of-work.js';
 import { BookingMatchController } from './presentation/controller/booking.controller.match.js';
 import { RecordBookingMatchResultService } from '../player/application/record-booking-match-result.service.js';
+import { MatchModule } from '../match/match.module.js';
 
 @Module({
-  imports: [ClubsModule, PlayersModule, ClubPricingModule, PromotionsModule],
+  imports: [ClubsModule, PlayersModule, ClubPricingModule, PromotionsModule, MatchModule],
   controllers: [BookingsController, BookingMatchController, BookingUserController, BookingJoinController],
   providers: [
     SaveBookingMatchService,

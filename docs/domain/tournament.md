@@ -2,7 +2,7 @@
 
 ## 1. Scopo
 
-Definire il comportamento della prima versione del dominio Tournament: lo staff crea e gestisce un torneo per il proprio club, raccoglie le iscrizioni, organizza le fasi e i match, registra i risultati e conclude l'evento con piazzamenti, premi e aggiornamenti del livello dei player.
+Definire il comportamento della prima versione del dominio Tournament: lo staff crea e gestisce un torneo per il proprio club, raccoglie le iscrizioni, organizza le fasi e i match, registra i risultati e conclude l'evento con piazzamenti e premi. Il livello dei player viene aggiornato per ogni match valido.
 
 Questa è una specifica funzionale. Non definisce API o schema di persistenza.
 
@@ -22,7 +22,7 @@ Questa è una specifica funzionale. Non definisce API o schema di persistenza.
 - Campi del club riservati per tutta la durata del torneo rispetto ai booking ordinari.
 - Numero di set, spareggi e regole del punto d'oro configurabili per torneo e per fase.
 - Premi multipli ordinati per piazzamento.
-- Aggiornamento del livello al termine del torneo, riferito a `tournamentId`.
+- Aggiornamento del livello per ogni match giocato valido, con la stessa formula dei match booking.
 
 ### Fuori perimetro
 
@@ -38,7 +38,7 @@ Questa è una specifica funzionale. Non definisce API o schema di persistenza.
 - **Fase**: parte della competizione, come girone, preliminare o tabellone a eliminazione diretta.
 - **Match**: incontro tra due player o due squadre, con campo, fase, regole e risultato.
 - **No-show (`shadow`)**: player iscritto che non si presenta all'evento.
-- **Storico livello torneo**: registrazione aggregata della variazione di livello del player, conservata in una tabella dedicata e collegata al torneo tramite `tournamentId`.
+- **Storico livello match**: registrazione della variazione di livello del player riferita al singolo match, sia esso di torneo o di booking.
 
 ## 4. Specifiche funzionali
 
@@ -108,7 +108,7 @@ Al completamento dei match del girone, il sistema espone risultati e dati aggreg
 
 #### Eliminazione diretta e preliminari
 
-Lo staff può creare preliminari per ottenere il numero di squadre desiderato per il tabellone. La struttura dei preliminari è gestita liberamente dallo staff: il sistema permette di creare match, registrare i risultati ed esporre i dati, ma non impone un algoritmo fisso di qualificazione.
+Lo staff può creare preliminari per ottenere il numero di squadre desiderato per il tabellone. La struttura dei preliminari è gestita liberamente dallo staff: il sistema permette di creare match, registrare i risultati ed esporre i dati, ma non impone un algoritmo fisso di qualificazione. I match preliminari e quelli di spareggio usano una modalità flessibile: possono registrare set scelti dai giocatori tra quelli effettivamente disputati senza imporre la struttura prevista per il tabellone.
 
 Per ogni squadra il sistema mostra:
 
@@ -124,23 +124,27 @@ Lo staff inserisce nel tabellone le squadre qualificate e ne definisce la posizi
 
 Ogni fase può personalizzare le proprie regole. Se una fase non specifica una regola, eredita quella generale del torneo.
 
-La configurazione permette di definire:
+Il dominio Match accetta per set valori di game interi da 0 a 9, senza parità; uno scarto di un game è interpretato come tie-break implicito e non richiede un flag persistito. Il torneo applica la soglia di game prevista per la fase (per esempio, un set a 4 game può terminare 4-2) prima di accettare il risultato.
 
-- numero di set;
-- modalità per risolvere un match con numero pari di set vinti;
+I match del tabellone rispettano la struttura e le regole della fase. I preliminari e i match di spareggio possono invece essere gestiti in modalità flessibile, senza configurare regole granulari per ogni incontro: si registrano i set scelti dai giocatori tra quelli effettivamente disputati anche se diversi da quelli inizialmente previsti. Il risultato registrato non può superare nove set vinti per squadra e il massimo conclusivo è 9-8 o 8-9. Se sul campo il risultato supera il limite, per esempio 12-11, i giocatori scelgono i set da inserire per riportare un risultato entro il limite, per esempio 9-8; le statistiche di set e game considerano soltanto i set registrati. In entrambe le modalità un risultato che non determina un vincitore non può concludere il match.
+
+Per le regole vincolate la configurazione permette di definire:
+
+- numero di set da vincere scelto dall'utente, da 1 a 9;
+- vittoria al raggiungimento della soglia oppure con un vantaggio di due set, con limite massimo configurabile;
 - tie-break decisivo e punteggio obiettivo (per esempio 7 o 10);
 - game decisivo ("game secco");
 - applicazione del punto d'oro al game, al tie-break o a entrambi.
 
-Se i set configurati producono un pari numero di set vinti, lo staff può configurare un set aggiuntivo, un tie-break o un game secco per determinare il vincitore. Il totale dei game vinti nel match non è una modalità di spareggio.
+Nella modalità vincolata, se è previsto il vantaggio di due set, raggiunto il limite massimo configurato vince chi vi arriva per primo anche senza due set di vantaggio. Per esempio, con soglia 3 e limite 4, 3-2 non conclude il match e 4-3 lo conclude. Non sono ammessi set successivi alla determinazione del vincitore. Gli eventuali spareggi previsti dalla configurazione possono includere un set aggiuntivo, un tie-break o un game secco. Il totale dei game vinti nel match non è una modalità di spareggio.
 
 Con il punto d'oro attivo, il punto successivo decide il game o tie-break nell'ambito a cui è applicato. Per esempio, con obiettivo tie-break 9, a 8-8 il punto successivo determina la vittoria sul 9-8. Senza punto d'oro si continua con un vantaggio di due punti.
 
-**Invariante:** le regole effettive di un match devono sempre determinare un solo vincitore.
+**Invariante:** le regole effettive di un match giocato e completato devono sempre determinare un solo vincitore. Un match annullato non ha vincitore sportivo.
 
 ### TOR-006 — Risultati, calendario e correzioni
 
-Quando viene registrato un risultato valido, il sistema determina il vincitore secondo le regole applicabili e aggiorna i dati della fase.
+Il risultato viene inserito al termine del match. Il torneo verifica che rispetti le regole applicabili; se non è conforme, lo rifiuta con un messaggio che ne spiega le cause. Quando il risultato è valido, il match determina il vincitore e il torneo aggiorna i dati della fase.
 
 Un punteggio può essere corretto solo prima che inizi il match successivo nell'ordine del calendario. La regola si applica anche ai gironi, dove i match non hanno necessariamente una dipendenza diretta nel tabellone. Dopo l'avvio del match successivo, il punteggio precedente non è più modificabile.
 
@@ -148,11 +152,11 @@ Nella fase principale a eliminazione diretta, dopo l'avvio di un match non si pu
 
 ### TOR-007 — Ritiro, squalifica e no-show
 
-In caso di ritiro o squalifica, la squadra avversaria avanza. Un match non giocato viene registrato come esito amministrativo, non come punteggio di un match disputato.
+In caso di ritiro o squalifica, il match viene annullato e la squadra avversaria avanza per decisione del contesto torneo, senza attribuire una vittoria sportiva nel match. Il motivo viene registrato come evento amministrativo, non come punteggio di un match disputato.
 
 `shadow` indica uno o più player iscritti che non si presentano. Se manca un componente richiesto per completare la squadra, la squadra non è ammessa al torneo o al match e la squadra avversaria avanza.
 
-Gli esiti amministrativi e i match non disputati non entrano nel calcolo del livello.
+Se entrambe le squadre sono assenti, si ritirano o sono squalificate, il match viene annullato senza vincitore e senza avanzamento automatico. I match annullati e non disputati non entrano nel calcolo del livello.
 
 ### TOR-008 — Premi e pari merito
 
@@ -168,34 +172,16 @@ Il prezzo del torneo è solo informativo: non avvia pagamenti o rimborsi.
 
 ### TOR-009 — Aggiornamento del livello
 
-Il livello viene aggiornato una sola volta alla conclusione del torneo. Ricevono l'aggiornamento solo i player che hanno disputato almeno un match valido; ritiri, squalifiche e no-show non sono match giocati.
+Il livello viene aggiornato per ogni match giocato valido, inclusi preliminari e match aggiuntivi, usando la stessa formula del booking ([Player](../../src/player/domain/player.aggregate.ts), [RecordBookingMatchResultService](../../src/player/application/record-booking-match-result.service.ts)). Il piazzamento finale non incide sul livello e non si applica un ulteriore aggiornamento alla conclusione del torneo.
 
-All'avvio del torneo il sistema fotografa il livello di ogni player partecipante e calcola la media dei livelli di tutti i player iscritti e accettati. Questa media resta invariata per il calcolo finale, anche se durante il torneo cambia il livello di un player o un partecipante non disputa poi alcun match.
+Per ogni match si rilevano i livelli dei player prima dell'aggiornamento e si calcola il livello di ciascuna squadra come media dei livelli dei suoi player registrati. Per ogni player:
 
-La formula riprende il calcolo booking ([Player](../../src/player/domain/player.aggregate.ts), [RecordBookingMatchResultService](../../src/player/application/record-booking-match-result.service.ts)), usando il piazzamento finale al posto del risultato di un singolo match:
+1. Il risultato atteso è `E = 1 / (1 + 10 ^ ((livello_squadra_avversaria - livello_propria_squadra) / 2))`.
+2. Il risultato effettivo `S` è `1` per una vittoria e `0` per una sconfitta.
+3. `K` vale `0.4` con meno di 10 match valutati precedentemente, `0.2` da 10 a 29 e `0.1` da 30 in poi.
+4. `nuovo_livello = round2(clamp(livello_pre_match + K * (S - E), 0, 7))`.
 
-1. Per ogni player, `livello_iniziale` è il suo livello fotografato all'avvio; `media_iniziale` è la media dei livelli di tutti i player partecipanti fotografata nello stesso momento.
-2. Il risultato atteso individuale è:
-
-   `E = 1 / (1 + 10 ^ ((media_iniziale - livello_iniziale) / 2))`
-
-3. Il piazzamento viene convertito in un risultato effettivo `S` tra 0 e 1:
-
-   `S = (numero_posizioni - posizione) / (numero_posizioni - 1)`
-
-   La posizione è 1-based; il primo posto ottiene `S = 1` e l'ultimo `S = 0`. In un torneo a coppie ogni player della squadra riceve il risultato effettivo associato al piazzamento della squadra.
-4. `K` usa le soglie già adottate dal booking in base al numero di match valutati precedentemente dal player: `0.4` con meno di 10 match, `0.2` da 10 a 29, `0.1` da 30 in poi.
-5. Si applica una sola volta per player:
-
-   `nuovo_livello = round2(clamp(livello_iniziale + K * (S - E), 0, 7))`
-
-   Il livello resta nell'intervallo 0–7 ed è arrotondato a due decimali. Il piazzamento incide sul risultato effettivo `S`; non si aggiunge un bonus distinto.
-6. La media iniziale è calcolata sui player partecipanti, mentre `numero_posizioni` conta le squadre/iscrizioni classificate. Se un player non ha disputato match validi, non viene aggiornato anche se ha un piazzamento.
-7. La conclusione ripetuta non deve duplicare l'aggiornamento.
-
-Lo storico del livello torneo è conservato in una tabella dedicata, con un record per player e torneo. Il record deve permettere di ricostruire il calcolo e include almeno: player e torneo, livello iniziale, media iniziale del torneo, posizione finale, `E`, `S`, `K`, livello finale e data del calcolo. `PlayerLevelHistory` non viene estesa con un riferimento al torneo; resta separata dallo storico aggregato dei tornei.
-
-**Formula proposta da validare prima dell'implementazione:** normalizzare il piazzamento con `S` come sopra e usare la media iniziale di tutti i player come livello avversario di riferimento per `E`. Le soglie `K` sono quelle del booking. Questa formula non elabora i match del torneo uno per uno.
+I livelli delle squadre sono calcolati prima di aggiornare qualsiasi player del match. Ogni player viene aggiornato una sola volta per match valido; un match annullato o non disputato non produce aggiornamenti. Lo storico è riferito al singolo match e conserva i dati necessari a ricostruire il calcolo. La correzione ammessa di un risultato torneo deve ricalcolare coerentemente livelli e statistiche interessati, inclusi gli effetti sui risultati successivi.
 
 ## 5. Flusso principale
 
@@ -204,10 +190,10 @@ Lo storico del livello torneo è conservato in una tabella dedicata, con un reco
 3. Player e staff creano le squadre e inviano o accettano inviti.
 4. Il torneo si avvia solo quando tutte le squadre sono complete e tutti i player sono `ACCEPTED`; le iscrizioni si chiudono con la generazione dei match.
 5. Lo staff assegna i campi; un match senza campo resta `SCHEDULED` e non può essere avviato.
-6. Le partite vengono giocate secondo il calendario e le regole della fase.
+6. Le partite vengono giocate secondo il calendario: il tabellone rispetta le regole della fase, mentre preliminari e spareggi possono usare la modalità flessibile.
 7. Nei gironi, lo staff sceglie qualificati e fase successiva. Nei preliminari, lo staff gestisce i match e compone il tabellone principale prima del suo avvio.
-8. Ritiro, squalifica e no-show sono registrati come esiti amministrativi.
-9. A fine torneo si assegnano piazzamenti e premi e si aggiorna una sola volta il livello dei player che hanno disputato match.
+8. Ritiro, squalifica e no-show determinano l'annullamento del match e sono gestiti dal torneo.
+9. Ogni match giocato valido aggiorna il livello dei player; a fine torneo si assegnano piazzamenti e premi.
 
 ## 6. Criteri di accettazione
 
@@ -221,10 +207,10 @@ Lo storico del livello torneo è conservato in una tabella dedicata, con un reco
 8. Lo staff può rimuovere un player o una squadra durante le iscrizioni; se il creatore lascia una squadra, il posto diventa vacante e la squadra non è eliminata.
 9. Nei gironi ogni squadra affronta una volta tutte le altre del proprio gruppo e lo staff decide gruppi e fasi successive.
 10. Nei preliminari lo staff gestisce liberamente i match; il sistema mostra game vinti/persi e differenza, con tie-break valutati zero game.
-11. Set, tie-break, game secco e punto d'oro possono essere configurati per fase e determinano sempre un vincitore.
+11. Il tabellone rispetta le regole della fase, con soglia da 1 a 9 set da vincere e vantaggio eventualmente limitato; preliminari e spareggi possono registrare i set scelti dai giocatori in modalità flessibile, fino a un risultato conclusivo massimo di 9-8 o 8-9. Ogni match giocato e completato determina un vincitore e un risultato non conforme viene rifiutato con motivazione.
 12. Un punteggio è correggibile solo prima dell'avvio del match successivo nel calendario.
 13. Dopo l'avvio della fase principale non si può modificare la scaletta manualmente.
 14. Un no-show parziale rende la squadra non ammissibile e fa avanzare l'avversaria; l'esito non è conteggiato come match giocato per il livello.
 15. I premi rispettano il limite di 50 parole e sono assegnati secondo l'indice dell'elenco; lo staff risolve eventuali pari merito.
-16. Il livello è aggiornato una sola volta a fine torneo per ogni player con almeno un match valido; il calcolo usa livello individuale iniziale, piazzamento e media iniziale dei livelli dei partecipanti, registrandone i dati in uno storico torneo dedicato.
+16. Il livello è aggiornato una sola volta per player e per ogni match giocato valido, con la stessa formula booking e uno storico riferito al match; il piazzamento non produce aggiornamenti aggiuntivi.
 17. Il prezzo non attiva logiche di pagamento.

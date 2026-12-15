@@ -1,7 +1,8 @@
 import { Injectable, NotFoundException, BadRequestException, Inject } from '@nestjs/common';
 import { TOURNAMENT_IREPOSITORY, type TournamentRepository } from './../domain/tournament-IRepository.js';
 import { CLOCK_SERVICE, type IClockService } from '../../service/interface/IClockService.js';
-import { MatchFormat, MatchStatus } from '../domain/tournamentMatch.entity.js';
+import { MatchFormat } from '../../match/domain/valueObject/match.rules.value.js';
+import { MatchStatus } from '../../match/domain/match.aggregate.js';
 import { TournamentMapper } from '../infrastracture/prisma-tournament-mapper.js';
 import { TournamentMatchResDto } from '../presentation/tournament.dto.js';
 

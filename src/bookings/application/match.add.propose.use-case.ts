@@ -3,13 +3,14 @@ import { GetClubStaffUseCase } from "../../clubs/application/club-use-cases.js";
 import { CLOCK_SERVICE, type IClockService } from "../../service/interface/IClockService.js";
 import { BOOKING_IREPOSITORY, type IBookingRepository } from "../infrastructure/booking-IRepository.js";
 import { BookingMatchResDto, MatchProposeDto } from "../presentation/booking.dto.js";
-import { MatchFormat } from "../../tournament/domain/tournamentMatch.entity.js";
 import { CLUB_IREPOSITORY, type IClubRepository } from "../../clubs/infrastructure/club-IRepository.js";
 import { DateTime } from "luxon";
 import { SaveBookingMatchService } from './save-booking-match.service.js';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { BookingMatchProposedEvent } from '../domain/booking-events.js';
 import { ENV_CONFIG, type AppEnv } from '../../config/env.js';
+import { MatchScoringService } from '../../match/application/match-scoring.service.js';
+import { BookingMatchScore } from '../domain/valueObject/booking.score.value.js';
 
 
 export type MatchAddProposeUseCaseInput = {
@@ -18,7 +19,6 @@ export type MatchAddProposeUseCaseInput = {
   playerId: string;
   username: string;
   matches: MatchProposeDto[]
-  format: MatchFormat;
   isStaff: boolean;
 };
 
@@ -33,6 +33,7 @@ export class MatchAddProposeUseCase {
     private readonly saveBookingMatch: SaveBookingMatchService,
     private readonly eventEmitter: EventEmitter2,
     @Inject(ENV_CONFIG) private readonly env: AppEnv,
+    private readonly matchScoring: MatchScoringService,
   ) {}
 
     async execute(input: MatchAddProposeUseCaseInput): Promise<BookingMatchResDto> {
@@ -69,12 +70,19 @@ export class MatchAddProposeUseCase {
           if (!members.find(member => member.userId === input.userId )) { throw new ForbiddenException("Autorizzazione non concessa") }
         }
 
+        const score = BookingMatchScore.fromDomainScore(
+          this.matchScoring.createFlexibleScore(input.matches),
+        );
         let updatedBooking = booking.AddMatchPropose({
-          ...input,
+          isStaff: input.isStaff,
+          username: input.username,
+          userId: input.userId,
+          playerId: input.playerId,
+          score,
           time
         })
 
-        const savedMatch = await this.saveBookingMatch.execute(booking, updatedBooking);
+        const savedMatch = await this.saveBookingMatch.execute(booking, updatedBooking, score.value);
         this.eventEmitter.emit('booking.match.proposed', new BookingMatchProposedEvent(
           input.bookingId, input.userId, input.username, updatedBooking.match?.proposeByTeamId,
         ));

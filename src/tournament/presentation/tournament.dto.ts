@@ -1,6 +1,7 @@
 import { ApiProperty } from "@nestjs/swagger";
 import { ArrayMinSize, IsArray, IsBoolean, IsDateString, IsInt, IsNotEmpty, IsNumber, IsOptional, IsPhoneNumber, isString, IsString, IsUUID, Max, MaxLength, Min, ValidateIf, ValidateNested } from "class-validator";
-import { MatchFormat, MatchStatus } from "../domain/tournamentMatch.entity.js";
+import { MatchFormat } from "../../match/domain/valueObject/match.rules.value.js";
+import { MatchStatus } from "../../match/domain/match.aggregate.js";
 import { SetScoreProps } from "../domain/valueObject/matchScore.value.js";
 
 export class CreateTournamentDto {
@@ -167,17 +168,17 @@ export class PointsReqDto {
     @IsInt()
     setNumber: number;
 
-    @ApiProperty({ example: 0, minimum: 0, maximum: 12 , required: true })
+    @ApiProperty({ example: 0, minimum: 0, maximum: 9, required: true })
     @IsInt()
+    @Min(0)
+    @Max(9)
     team1Games: number;
 
-    @ApiProperty({ example: 0, minimum: 0, maximum: 12 , required: true })
+    @ApiProperty({ example: 0, minimum: 0, maximum: 9, required: true })
     @IsInt()
+    @Min(0)
+    @Max(9)
     team2Games: number;
-
-    @ApiProperty({ type: Boolean , example: true, default: true})
-    @IsBoolean()
-    tieBreak?: boolean;
 }
 
 export class TournamentsResDto {
@@ -268,5 +269,4 @@ export class TournamentMatchResDto{
 //     setNumber: number;
 //     team1Games: number;
 //     team2Games: number;
-//     tieBreak?: boolean;
 // }

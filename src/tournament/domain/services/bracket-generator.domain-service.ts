@@ -1,4 +1,5 @@
-import { MatchFormat, TournamentMatch } from './../tournamentMatch.entity.js';
+import { MatchFormat } from '../../../match/domain/valueObject/match.rules.value.js';
+import { TournamentMatch } from './../tournamentMatch.entity.js';
 
 export class BracketGeneratorDomainService {
   /**

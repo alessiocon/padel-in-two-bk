@@ -53,7 +53,7 @@ import { ENV_CONFIG, type AppEnv } from "../../config/env.js";
         throw new BadRequestException( `Non puoi ancora avviare il match, è troppo presto. Potrai farlo tra: ${parts.join(', ')}.`);
       }
   
-      await this.bookingRepository.update(bookingStart);
+      await this.bookingRepository.update(bookingStart, booking.updatedAt);
       return true;
     }
   }

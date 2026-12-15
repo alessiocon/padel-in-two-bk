@@ -37,7 +37,7 @@ export class RemovePlayerInBookingTeamUseCase {
       this.clock.now(),
     );
 
-    const savedBooking = await this.bookingRepository.update(updatedBooking);
+    const savedBooking = await this.bookingRepository.update(updatedBooking, booking.updatedAt);
     this.eventEmitter.emit('booking.player.removed', new BookingPlayerRemovedEvent(
       input.bookingId, input.requesterId, input.requesterUsername, input.playerId,
     ));

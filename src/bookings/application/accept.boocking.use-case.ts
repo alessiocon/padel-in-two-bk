@@ -26,7 +26,7 @@ import { BookingStaffRespondedEvent } from '../domain/booking-events.js';
       let bookingAccepted = booking.acceptPrenotation(userId, username, time);
 
       await this.bookingRepository.hasOverlappingBooking(bookingAccepted.courtId, bookingAccepted.startsAt, bookingAccepted.endsAt, bookingAccepted.id);
-      await this.bookingRepository.update(bookingAccepted);
+      await this.bookingRepository.update(bookingAccepted, booking.updatedAt);
       this.eventEmitter.emit('booking.staff.responded', new BookingStaffRespondedEvent(
         bookingId, userId, username, true,
       ));

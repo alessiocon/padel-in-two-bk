@@ -11,7 +11,6 @@ import {
   BookingEventType as PrismaEventType,
   BookingPlayerStatus as PrismaBookingPlayerStatus,
   BookingMatch as PrismaBookingMatch,
-  BookingMatchSet as PrismaBookingMatchSet,
   MatchStatus as PrismaMatchStatus,
   MatchPropose as PrismaMatchPropose,
   User as PrismaUser
@@ -22,9 +21,9 @@ import { BookingLogs, BookingEventType } from '../domain/valueObject/booking.log
 import { BookingPlayer, BookingPlayerStatus, PlayerIdentity } from '../domain/entity/booking.player.entity.js';
 import { BookingTeam } from '../domain/entity/booking.team.entity.js';
 import { BookingMatch, MatchPropose } from '../domain/entity/booking.match.entity.js';
-import { TournamentMapper } from '../../tournament/infrastracture/prisma-tournament-mapper.js';
-import { BookingMatchScore } from '../domain/valueObject/booking.score.value.js';
 import { PromotionType } from '../../promotions/domain/promotion-type.js';
+import { PrismaMatchMapper } from '../../match/infrastructure/prisma-match.mapper.js';
+import { MatchStatus } from '../../match/domain/match.aggregate.js';
 
 
 export type PrismaBookingWithRelations = PrismaBooking & {
@@ -32,9 +31,7 @@ export type PrismaBookingWithRelations = PrismaBooking & {
     players: PrismaPlayer[];
   })[];
   logs: PrismaBookingLogs[];
-  match: (PrismaBookingMatch & {
-    sets: PrismaBookingMatchSet[]
-  }) | null;
+  match: PrismaBookingMatch | null;
   court: {size: number}
   
 };
@@ -91,6 +88,7 @@ export const calendarBookingSelect = Prisma.validator<Prisma.BookingSelect>()({
   court: { select: { isIndoor: true } },
   teams: {
     select: {
+      id: true,
       teamNumber: true,
       teamName: true,
       players: { select: { playerId: true } },
@@ -99,11 +97,9 @@ export const calendarBookingSelect = Prisma.validator<Prisma.BookingSelect>()({
   match: {
     select: {
       status: true,
-      winnerTeamNumber: true,
-      sets: {
-        orderBy: { setNumber: 'asc' },
-        select: { team1Games: true, team2Games: true },
-      },
+      match: { select: { status: true, winnerSideNumber: true, sets: {
+        orderBy: { setNumber: 'asc' }, select: { team1Games: true, team2Games: true },
+      } } },
     },
   },
 });
@@ -225,9 +221,7 @@ export type PrismaPublicBookingSelect = Prisma.BookingGetPayload<{
 export const bookingMatchSelect = Prisma.validator<Prisma.BookingMatchSelect>()({
   id: true,
   bookingId: true,
-  winnerTeamNumber: true,
   status: true,
-  format: true,
   proposeByTeamId: true,
   proposeNumber: true,
   booking: {select: { teams: { select: { 
@@ -236,7 +230,7 @@ export const bookingMatchSelect = Prisma.validator<Prisma.BookingMatchSelect>()(
     teamNumber: true, 
     players: {select: {playerId: true, }}
   }}}},
-  sets: true
+  match: { include: { sets: { orderBy: { setNumber: 'asc' } } } }
 });
 
 export type PrismaMatchDetailsSelect = Prisma.BookingMatchGetPayload<{
@@ -351,12 +345,14 @@ export abstract class BookingMapper {
     [PrismaMatchPropose.PENDING]: MatchPropose.PENDING,
     [PrismaMatchPropose.ACCEPTED]: MatchPropose.ACCEPTED,
     [PrismaMatchPropose.DECLINED]: MatchPropose.DECLINED,
+    [PrismaMatchPropose.REMOVED]: MatchPropose.REMOVED,
   };
 
   public static readonly DOMAIN_TO_PRISMA_MATCH_PROPOSE: Record<MatchPropose, PrismaMatchPropose> = {
     [MatchPropose.PENDING]: PrismaMatchPropose.PENDING,
     [MatchPropose.ACCEPTED]: PrismaMatchPropose.ACCEPTED,
     [MatchPropose.DECLINED]: PrismaMatchPropose.DECLINED,
+    [MatchPropose.REMOVED]: PrismaMatchPropose.REMOVED,
   };
 
   
@@ -436,72 +432,15 @@ export abstract class BookingMapper {
 
     if(!prismaMatch) return null;
 
-    let sets = prismaMatch.sets.map(set => {
-      let {id, matchId, ...properites} = set
-      return properites
-    })
-
     return BookingMatch.reconstitute({
       id:  prismaMatch.id,
-      bookingId: prismaMatch.bookingId, //TODO: PER RISPETTARE IL DDD QUESTO VA ELIMINATO
-      score: BookingMatchScore.create(sets, TournamentMapper.PRISMA_TO_DOMAIN_MATCH_FORMAT[prismaMatch.format]),
-      format: TournamentMapper.PRISMA_TO_DOMAIN_MATCH_FORMAT[prismaMatch.format],
       proposeByTeamId: prismaMatch.proposeByTeamId ?? undefined,          
       status: this.PRISMA_TO_DOMAIN_MATCH_PROPOSE[prismaMatch.status],
-      winnerTeamNumber: prismaMatch.winnerTeamNumber,
       proposeNumber: prismaMatch.proposeNumber,
       createdAt: prismaMatch.createdAt,
       updatedAt: prismaMatch.updatedAt,
     });
   }
-
-
-  // public static domainBookingToDto(booking: Booking): BookingRes {
-  //   const primitives = booking.toPrimitives();
-
-  //   return {
-  //     id: primitives.id,
-  //     clubId: primitives.clubId,
-  //     courtId: primitives.courtId,
-  //     status: primitives.status, // Se l'enum di dominio combacia col DTO
-  //     startsAt: primitives.startsAt,
-  //     endsAt: primitives.endsAt,
-  //     description: primitives.description ?? null,
-  //     createdBy: {
-  //       id: primitives.createdById,
-  //       username: '', // Il dominio ha solo l'ID, lo username richiederebbe un join o un lookup
-  //       firstName: "",
-  //       lastName: "",
-  //     },
-  //     teams: primitives.teams.map(team => ({
-  //       id: team.id,
-  //       teamName: team.teamName,
-  //       teamNumber: team.teamNumber,
-  //       players: team.players.map(player => ({
-  //         id: player.id,
-  //         userId: player.userId ?? undefined,
-  //         status: this.PRISMA_TO_DOMAIN_BOOKING_PLAYER_STATUS[player.status],
-  //         type: player.userId ? "REGISTERED" : "GUEST",
-  //         firstName: player.firstName ?? null,
-  //         lastName: player.lastName ?? null,
-  //         phone: player.phone ?? null,
-  //       })),
-  //     })),
-
-  //     logs: primitives.logs.map(log => ({
-  //       eventType: log.eventType,
-  //       message: log.message,
-  //       createdAt: log.createdAt.toISOString(),
-  //       username: null, // Anche qui, il dominio possiede solo lo userId
-  //     })),
-
-  //     cancAt: primitives.cancAt,
-  //     cancBy: primitives.cancBy,
-  //     cancPostConfirm: primitives.cancPostConfirm,
-  //     cancReason: primitives.cancReason,
-  //     createdAt: primitives.createdAt
-  //   };
-  // }
 
   public static domainBookingToPersistence(domainBooking: Booking): Prisma.BookingUncheckedCreateInput & {
     teams?: {
@@ -573,40 +512,6 @@ export abstract class BookingMapper {
   }
 
 
-
-  // public static prismaBookingToDto(raw: PrismaBookingWithDetails): BookingRes {
-  //   return {
-  //     id: raw.id,
-  //     clubId: raw.clubId,
-  //     courtId: raw.courtId,
-  //     status: this.PRISMA_TO_DOMAIN_BOOKING_STATUS[raw.status],
-  //     startsAt: raw.startsAt,
-  //     endsAt: raw.endsAt,
-  //     description: raw.description,
-  //     createdBy: {
-  //       id: raw.createdBy.id,
-  //       username: raw.createdBy.username,
-  //       firstName: raw.createdBy.firstName,
-  //       lastName: raw.createdBy.lastName,
-  //     },
-  //     teams: raw.teams.map(team => (this.prismaTeamToDto(team))),
-      
-  //     logs: raw.logs.map(log => ({
-  //       eventType: this.PRISMA_TO_DOMAIN_EVENT_TYPE[log.eventType],
-  //       message: log.message,
-  //       createdAt: log.createdAt.toISOString(),
-  //       username: log.user?.username ?? null, // Molto utile anche nei log!
-  //     })),
-
-  //     cancAt: raw.cancAt,
-  //     cancBy: raw.cancBy? this.PRISMA_TO_DOMAIN_BOOKING_CANCELEDBY[raw.cancBy] : null,
-  //     cancPostConfirm: raw.cancPostConfirm,
-  //     cancReason: raw.cancReason,
-
-  //     createdAt: raw.createdAt
-  //   };
-  // }
-
   static prismaTeamToDto(team: PrismaTeam & { players: (PrismaPlayer & { user: PrismaUser | null})[];}): BookingTeamResDto {
     return {
         id: team.id,
@@ -657,24 +562,18 @@ export abstract class BookingMapper {
     };
   }
 
-  /**
-   * Mappa la proiezione Prisma nel DTO di risposta per i Read Model (BookingsResDto)
-   */
-  //TODO DA ELIMINARE E UTILIZZARE UN SUMMARY MIGLIORE
-  // static toResDto(record: PrismaBookingSummarySelect): BookingRes {
-  //   return {
-  //     id: record.id,
-  //     courtId: record.courtId,
-  //     status: this.PRISMA_TO_DOMAIN_BOOKING_STATUS[record.status],
-  //     clubId: record.clubId,
-  //     description: record.description ?? '',
-  //     startsAt: record.startsAt,
-  //     endsAt: record.endsAt,
-  //   } as BookingRes;
-  // }
 
   static prismaToCalendarBookingResDto(record: PrismaCalendarBookingSelect, playerId?: string): CalendarBookingResDto {
-    const match = record.match?.status === PrismaMatchPropose.ACCEPTED ? record.match : undefined;
+    const match = record.match?.status === PrismaMatchPropose.ACCEPTED &&
+      record.match.match.status === PrismaMatchStatus.COMPLETED ? record.match.match : undefined;
+    if (match && match.winnerSideNumber !== 1 && match.winnerSideNumber !== 2) {
+      throw new Error(`Vincitore del booking ${record.id} non valido.`);
+    }
+    if (record.match && (record.teams.length !== 2 ||
+        !record.teams.some(team => team.teamNumber === 1) ||
+        !record.teams.some(team => team.teamNumber === 2))) {
+      throw new Error(`Squadre del booking match ${record.id} non valide.`);
+    }
     const playerTeam = playerId
       ? record.teams.find(team => team.players.some(player => player.playerId === playerId))
       : undefined;
@@ -693,7 +592,8 @@ export abstract class BookingMapper {
       endsAt: record.endsAt.toISOString(),
       price: record.price.toNumber(),
       isPlayer: playerTeam !== undefined,
-      win: playerTeam !== undefined && match !== undefined && playerTeam.teamNumber === match.winnerTeamNumber,
+      win: playerTeam !== undefined && match !== undefined &&
+        playerTeam.teamNumber === match.winnerSideNumber,
       team1: record.teams.find(team => team.teamNumber === 1)?.teamName,
       team2: record.teams.find(team => team.teamNumber === 2)?.teamName,
       setTeam1,
@@ -822,41 +722,20 @@ export abstract class BookingMapper {
     };
   }
 
-  // static toResDtoFromDomain(booking: Booking): BookingResDto {
-  //   const primitives = booking.toPrimitives();
-  //   return {
-  //     id: primitives.id,
-  //     courtId: primitives.courtId,
-  //     status: primitives.status,
-  //     clubId: primitives.clubId,
-  //     description: primitives.description ?? '',
-  //     startsAt: primitives.startsAt.toISOString(),
-  //     endsAt: primitives.endsAt.toISOString(),
-  //   };
-  // }
-
-  
-// export class BookingMatchResDto {
-//     id: string;       
-//     bookingId: string;   
-//     winnerTeamNumber: number;
-//     format: MatchFormat;
-
-//     proposeByTeamId?: string;
-//     proposeTeamName?: string;
-//     proposePlayerIds?: string[];
-//     pendingPlayerIds?: string[];
-
-//     team1Name: string;
-//     team2Name: string;
-
-//     proposeNumber: number;
-//     status: MatchPropose;
-//     sets: BookingSetScoreProps[];
-// }
-
 static prismaToMatchDto(record: PrismaMatchDetailsSelect): BookingMatchResDto {
-    const { booking, ...element } = record;
+    const { booking, match, ...element } = record;
+    const sportMatch = PrismaMatchMapper.toDomain(match);
+    if (booking.teams.length !== 2 ||
+        !booking.teams.some(team => team.teamNumber === 1) ||
+        !booking.teams.some(team => team.teamNumber === 2) ||
+        (element.proposeByTeamId && !booking.teams.some(team => team.id === element.proposeByTeamId))) {
+      throw new Error(`Squadre del booking match ${record.id} non valide.`);
+    }
+    const valid = record.status === PrismaMatchPropose.ACCEPTED
+      ? sportMatch.status === MatchStatus.COMPLETED
+      : sportMatch.status === MatchStatus.IN_PROGRESS &&
+        (record.status === PrismaMatchPropose.PENDING ? sportMatch.score !== null : sportMatch.score === null);
+    if (!valid) throw new Error(`Stato della proposta incoerente con il match ${match.id}.`);
     
     let proposeTeamName: string | undefined;
     let team1Name!: string;
@@ -865,7 +744,7 @@ static prismaToMatchDto(record: PrismaMatchDetailsSelect): BookingMatchResDto {
     let pendingPlayerIds: string[] | undefined;
 
     booking.teams.forEach(team => {
-      team.teamNumber === 1 
+      team.teamNumber === 1
         ? team1Name = team.teamName
         : team2Name = team.teamName;
 
@@ -883,8 +762,9 @@ static prismaToMatchDto(record: PrismaMatchDetailsSelect): BookingMatchResDto {
 
     return {
       ...element,
+      winnerTeamNumber: sportMatch.winnerSideNumber,
+      sets: [...(sportMatch.score?.value ?? [])],
       status: this.PRISMA_TO_DOMAIN_MATCH_PROPOSE[record.status],
-      format: TournamentMapper.PRISMA_TO_DOMAIN_MATCH_FORMAT[record.format],
       proposeByTeamId: element.proposeByTeamId ?? undefined,
       proposeTeamName,
       proposePlayerIds,

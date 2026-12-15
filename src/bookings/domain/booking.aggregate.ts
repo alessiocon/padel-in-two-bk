@@ -3,10 +3,9 @@ import { BookingPastDateError } from "./booking-errors.js";
 import { BookingTeam, type BookingTeamPlayerInput } from "./entity/booking.team.entity.js";
 import { BookingEventType, BookingLogs as BookingLog, BookingLogs } from "./valueObject/booking.log.value.js";
 import { BookingMatch, MatchPropose, MatchPropose as MatchProposeStatus } from "./entity/booking.match.entity.js";
-import { BookingSetScoreProps } from "./valueObject/booking.score.value.js";
-import { MatchFormat } from "../../tournament/domain/tournamentMatch.entity.js";
 import { BookingPlayerStatus } from "./entity/booking.player.entity.js";
 import { PromotionType } from '../../promotions/domain/promotion-type.js';
+import { BookingMatchScore } from './valueObject/booking.score.value.js';
 
 export enum BookingStatus { RESERVED = "RESERVED" ,PENDING = "PENDING" ,CONFIRMED = "CONFIRMED" ,CANCELLED = "CANCELLED", IN_PROGRESS = "IN_PROGRESS", END = "END" };
 export enum BookingCancBy { USER = "USER" ,CLUB = "CLUB" };
@@ -162,6 +161,9 @@ export class Booking {
     if (this.teams.length > 0) {
       throw new BadRequestException('Le squadre della prenotazione sono già state inizializzate.');
     }
+    if (teamInputs.length > 2) {
+      throw new BadRequestException('Sono ammesse al massimo due squadre.');
+    }
 
     const logs: BookingLogs[] = [];
     const teams = teamInputs.map((teamInput, teamIndex) => {
@@ -214,6 +216,9 @@ export class Booking {
 
     this.validateForManagmentTeam();
 
+    if (team.bookingId !== this.id || this.teams.some(existing => existing.id === team.id || existing.teamNumber === team.teamNumber)) {
+      throw new BadRequestException('Squadra non valida per questa prenotazione.');
+    }
     return new Booking({
       ...this.props,
       teams: [...this.props.teams, team],
@@ -305,6 +310,7 @@ export class Booking {
   public withdrawPublicJoinRequest(input: { playerId: string; userId: string; username: string; time: Date }): {
     booking: Booking; teamId: string; playerId: string; status: BookingPlayerStatus;
   } {
+    this.validateForManagmentTeam();
     const team = this.teams.find(candidate => candidate.players.some(player => player.playerId === input.playerId && player.status === BookingPlayerStatus.REQUESTED));
     const request = team?.players.find(player => player.playerId === input.playerId && player.status === BookingPlayerStatus.REQUESTED);
     if (!team || !request) throw new NotFoundException('Richiesta in attesa non trovata.');
@@ -531,9 +537,12 @@ export class Booking {
 
   
   startPrenotation(userId: string, username: string, time: Date,): Booking {
-    if (this.status !== BookingStatus.CONFIRMED) {throw new BadRequestException("La prenotazione non è in stata prima confermata")}
+    if (this.status !== BookingStatus.CONFIRMED && !(this.status === BookingStatus.RESERVED && this.createdByStaff)) {
+      throw new BadRequestException("La prenotazione non è stata prima confermata");
+    }
     if(this.cancAt !== null) {throw new BadRequestException("La prenotazione non è più disponibile")}
     
+    this.matchTeams();
     this.allPlayerReady();
 
     const auditLog = BookingLog.startBooking({
@@ -559,8 +568,7 @@ export class Booking {
     username: string,
     userId: string,
     playerId: string | null,
-    format: MatchFormat,
-    matches: BookingSetScoreProps[],
+    score: BookingMatchScore,
     time: Date
   } ): Booking {
 
@@ -571,14 +579,13 @@ export class Booking {
     if(this.match && (this.match.status === MatchPropose.ACCEPTED || this.match.status === MatchPropose.PENDING)) 
       throw new BadRequestException("Rifiuta o annulla, la proposta già in corso");
 
+    this.matchTeams();
     this.allPlayerReady();
 
     let matchStatus = MatchProposeStatus.PENDING;
     let proposeByTeamId: string | undefined= undefined;
-    let isOnePlayerOpponentRegistered : boolean = true;
 
     if(input.isStaff){
-
       matchStatus = MatchProposeStatus.ACCEPTED;
     }else{
 
@@ -599,13 +606,11 @@ export class Booking {
 
     
     let match = BookingMatch.create({
-        bookingId: this.id,
         status: matchStatus,
         proposeByTeamId,
-        format: input.format,
         createdAt: input.time,
         proposeNumber: (this.match?.proposeNumber || 0) + 1
-    }, input.matches , this.match?.id) 
+    }, this.match?.id)
 
 
     const auditLog = BookingLog.addMatchPropose({
@@ -614,11 +619,9 @@ export class Booking {
       username: input.username,
       isStaff: input.isStaff,
       createdAt: input.time,
-      sets:input.matches,
+      sets: input.score.value,
     });
 
-    //TODO: assegnare il punteggio se il match è in accepted per via dello staff ma controlla la variabile isOnePlayerOpponentRegistered perché se la squadra avversaria non ha un opponente la registrazione va accettata ma non conteggiata
-    
     let bookingStatus = match.status === MatchPropose.ACCEPTED ? BookingStatus.END : this.status;
     let booking = new Booking({
       ...this.props,
@@ -683,7 +686,7 @@ export class Booking {
 
 
   public removeMatchPropose(input: {isStaff: boolean, username: string, userId: string, playerId: string | null, time: Date}) : Booking{
-    if(!this.match) throw new BadRequestException("Nessun Match trovato");
+    if(!this.match || this.match.status !== MatchProposeStatus.PENDING) throw new BadRequestException("Nessuna proposta in corso");
 
     if(!input.isStaff){
       let team = input.playerId ? this.isPlayerOfTeam(input.playerId)  : undefined;
@@ -704,7 +707,7 @@ export class Booking {
     return new Booking({
       ...this.props,
       updatedAt: input.time,
-      match: null,
+      match: this.match.remove(),
       logs: [auditLog, ...this.logs]
     })
   }
@@ -763,6 +766,17 @@ export class Booking {
       if(this.status === BookingStatus.END){
         throw new BadRequestException("Prenotazione chiusa");
       }
+  }
+
+  public matchTeams(): [BookingTeam, BookingTeam] {
+    const side1 = this.teams.find(team => team.teamNumber === 1);
+    const side2 = this.teams.find(team => team.teamNumber === 2);
+    if (this.teams.length !== 2 || !side1 || !side2 || side1.id === side2.id ||
+        side1.bookingId !== this.id || side2.bookingId !== this.id ||
+        (this.match?.proposeByTeamId && ![side1.id, side2.id].includes(this.match.proposeByTeamId))) {
+      throw new BadRequestException('Le squadre del match non sono valide per questa prenotazione.');
+    }
+    return [side1, side2];
   }
 
   private allPlayerReady(): void{

@@ -4,9 +4,8 @@ import { BookingCancBy, BookingJoinMode, BookingStatus } from '../domain/booking
 import { Transform, Type } from 'class-transformer';
 import { BookingPlayerStatus } from '../domain/entity/booking.player.entity.js';
 import { BookingEventType } from '../domain/valueObject/booking.log.value.js';
-import { MatchFormat } from '../../tournament/domain/tournamentMatch.entity.js';
 import { MatchPropose } from '../domain/entity/booking.match.entity.js';
-import { BookingSetScoreProps } from '../domain/valueObject/booking.score.value.js';
+import type { MatchSetScoreProps } from '../../match/domain/valueObject/match.score.value.js';
 import { PromotionType } from '../../promotions/domain/promotion-type.js';
 
 
@@ -184,7 +183,7 @@ export class CreateBookingDto {
 
   @ApiProperty({ 
     type: [CreateBookingTeamDto], 
-    description: 'Elenco delle squadre partecipanti alla prenotazione (es. Squadra 1 e Squadra 2)' 
+    description: 'Elenco delle squadre partecipanti. Può essere vuoto per una prenotazione senza partecipanti; vengono inizializzate due squadre vuote.'
   })
   @IsArray()
   @ValidateNested({ each: true })
@@ -296,18 +295,14 @@ export class MatchProposeDto {
   @ApiProperty({ description: 'Game vinti dalla squadra 1', example: 6 })
   @IsInt({ message: 'Team 1 games must be an integer' })
   @Min(0, { message: 'Team 1 games cannot be negative' })
-  @Max(7, { message: 'Team 1 games cannot exceed 7' })
+  @Max(9, { message: 'Team 1 games cannot exceed 9' })
   team1Games: number;
 
   @ApiProperty({ description: 'Game vinti dalla squadra 2', example: 4 })
   @IsInt({ message: 'Team 2 games must be an integer' })
   @Min(0, { message: 'Team 2 games cannot be negative' })
-  @Max(7, { message: 'Team 2 games cannot exceed 7' })
+  @Max(9, { message: 'Team 2 games cannot exceed 9' })
   team2Games: number;
-
-  @ApiProperty({ description: 'Indica se il set è terminato al tie-break', example: false })
-  @IsBoolean({ message: 'Tie break must be a boolean value' })
-  tieBreak: boolean;
 }
 
 
@@ -321,14 +316,6 @@ export class BookingResultProposeDto {
   @ValidateNested({ each: true })
   @Type(() => MatchProposeDto)
   matches: MatchProposeDto[];
-
-  @ApiProperty({ 
-    enum: MatchFormat, 
-    description: 'Formato della partita (es. SINGLE_SET, BEST_OF_THREE)' 
-  })
-  @IsNotEmpty({ message: 'Match format is required' })
-  @IsEnum(MatchFormat, { message: 'Invalid match format specified' })
-  format: MatchFormat;
 
   @ApiProperty({ description: 'Indica se l\'azione è eseguita da un membro dello staff', example: false })
   @IsNotEmpty({ message: 'isStaff field is required' })
@@ -489,8 +476,8 @@ export class BookingPlayerResDto{
 export class BookingMatchResDto {
     id: string;       
     bookingId: string;   
-    winnerTeamNumber: number;
-    format: MatchFormat;
+    @ApiProperty({ type: Number, nullable: true, description: 'Vincitore definitivo, null fino all’accettazione.' })
+    winnerTeamNumber: number | null;
 
     proposeByTeamId?: string;
     proposeTeamName?: string;
@@ -502,7 +489,8 @@ export class BookingMatchResDto {
 
     proposeNumber: number;
     status: MatchPropose;
-    sets: BookingSetScoreProps[];
+    @ApiProperty({ type: () => [MatchProposeDto], description: 'Set provvisori o definitivi; vuoto dopo il rifiuto.' })
+    sets: MatchSetScoreProps[];
 }
 
 

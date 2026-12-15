@@ -6,8 +6,6 @@ import type { BookingSearchFilter, IBookingRepository } from '../infrastructure/
 import { BookingMapper, bookingQuickSummarySelect, bookingSummarySelect, bookingDetailsSelect, bookingMatchSelect, calendarBookingSelect, publicBookingSelect } from './prisma-booking-mapper.js';
 import { BookingQuickResDto, BookingDetailResDto, BookingMatchResDto, CalendarBookingResDto, PublicBookingResDto } from '../presentation/booking.dto.js';
 import { Prisma } from '@prisma/client';
-import { TournamentMapper } from '../../tournament/infrastracture/prisma-tournament-mapper.js';
-import { BookingMatch } from '../domain/entity/booking.match.entity.js';
 
 @Injectable()
 export class PrismaBookingRepository implements IBookingRepository {
@@ -47,11 +45,7 @@ export class PrismaBookingRepository implements IBookingRepository {
           },
         },
         logs: { orderBy: { createdAt: 'desc' } },
-        match: {
-          include: {
-            sets: true
-          }
-        },
+        match: true,
         court: { select: {size: true }},
       },
     });
@@ -74,7 +68,7 @@ export class PrismaBookingRepository implements IBookingRepository {
       include: {
         teams: { include: { players: true } },
         logs: { orderBy: { createdAt: 'desc' } },
-        match: { include: { sets: true } },
+        match: true,
         court: { select: { size: true } },
       },
     });
@@ -156,18 +150,17 @@ export class PrismaBookingRepository implements IBookingRepository {
     return true;
   }
 
-  async update(booking: Booking, expectedUpdatedAt?: Date): Promise<BookingDetailResDto> {
+  async update(booking: Booking, expectedUpdatedAt: Date): Promise<BookingDetailResDto> {
     const data = BookingMapper.toPersistence(booking);
     try {
       const record = await this.prisma.$transaction(async (transaction) => {
-        if (expectedUpdatedAt) {
-          const changed = await transaction.booking.updateMany({
-            where: { id: booking.id, updatedAt: expectedUpdatedAt },
-            data: { updatedAt: booking.updatedAt },
-          });
-          if (changed.count !== 1) {
-            throw new ConflictException('La partita è stata modificata contemporaneamente. Riprova.');
-          }
+        const nextUpdatedAt = new Date(Math.max(booking.updatedAt.getTime(), expectedUpdatedAt.getTime() + 1));
+        const changed = await transaction.booking.updateMany({
+          where: { id: booking.id, updatedAt: expectedUpdatedAt },
+          data: { updatedAt: nextUpdatedAt },
+        });
+        if (changed.count !== 1) {
+          throw new ConflictException('La partita è stata modificata contemporaneamente. Riprova.');
         }
         const newLogs = await this.findNewLogs(transaction, booking);
         await this.removeDeletedTeamsAndPlayers(transaction, booking);
@@ -182,7 +175,7 @@ export class PrismaBookingRepository implements IBookingRepository {
             joinMode: data.joinMode,
             minPlayerLevel: data.minPlayerLevel,
             maxPlayerLevel: data.maxPlayerLevel,
-            updatedAt: data.updatedAt,
+            updatedAt: nextUpdatedAt,
             cancBy: data.cancBy,
             cancAt: data.cancAt,
             cancPostConfirm: data.cancPostConfirm,
@@ -227,10 +220,12 @@ export class PrismaBookingRepository implements IBookingRepository {
 
       const persist = async (transaction: Prisma.TransactionClient) => {
         const changed = await transaction.booking.updateMany({
-          where: { id: booking.id, updatedAt: expectedUpdatedAt, status: 'IN_PROGRESS' },
+          where: { id: booking.id, updatedAt: {
+            gte: expectedUpdatedAt, lt: new Date(expectedUpdatedAt.getTime() + 1),
+          }, status: 'IN_PROGRESS' },
           data: {
             status: BookingMapper.DOMAIN_TO_PRISMA_BOOKING_STATUS[booking.status],
-            updatedAt: booking.updatedAt,
+            updatedAt: new Date(Math.max(booking.updatedAt.getTime(), expectedUpdatedAt.getTime() + 1)),
           },
         });
         if (changed.count !== 1) {
@@ -274,33 +269,20 @@ export class PrismaBookingRepository implements IBookingRepository {
 
     const matchData = match.toPrimitives();
 
-    const matchCreateData: Prisma.BookingMatchCreateInput = {
+    const matchCreateData: Prisma.BookingMatchUncheckedCreateInput = {
         id: match.id,
-        format: TournamentMapper.DOMAIN_TO_PRISMA_MATCH_FORMAT[matchData.format],
         status: BookingMapper.DOMAIN_TO_PRISMA_MATCH_PROPOSE[matchData.status],
-        proposeTeam: matchData.proposeByTeamId ? { connect: { id: matchData.proposeByTeamId} } : undefined, 
-        winnerTeamNumber: matchData.winnerTeamNumber,
+        proposeByTeamId: matchData.proposeByTeamId ?? null,
         proposeNumber: matchData.proposeNumber,
-        booking: { connect: { id: booking.id } },
-        sets: {
-          create: match.score.value.map((set) => ({
-            setNumber: set.setNumber,
-            team1Games: set.team1Games,
-            team2Games: set.team2Games,
-            tieBreak: set.tieBreak,
-          })),
-        },
+        bookingId: booking.id,
+        createdAt: match.createdAt,
+        updatedAt: booking.updatedAt,
       };
 
-      let {id, proposeNumber, sets, ...properties } = matchCreateData;
+      let {id: _id, bookingId: _bookingId, createdAt: _createdAt, ...properties } = matchCreateData;
 
-      const matchUpdateData: Prisma.BookingMatchUpdateInput = {
+      const matchUpdateData: Prisma.BookingMatchUncheckedUpdateInput = {
         ...properties,
-        proposeNumber: matchData.proposeNumber + 1,
-        sets: {
-          deleteMany: {},
-          create: sets?.create,
-        },
       };
 
     return {
@@ -310,18 +292,6 @@ export class PrismaBookingRepository implements IBookingRepository {
     };
   }
   
-
-  async deleteMatch(booking: Booking) : Promise<void>{
-    try{
-      await this.prisma.bookingMatch.delete({
-        where: {bookingId: booking.id}
-      });
-
-    }catch(error){
-      throw error;
-    }
-  }
-
 
   private async findNewLogs(transaction: Prisma.TransactionClient, booking: Booking) {
     const existingLogs = await transaction.bookingLogs.findMany({
@@ -433,11 +403,14 @@ export class PrismaBookingRepository implements IBookingRepository {
 
   async delete(bookingId: string): Promise<boolean> {
     try {
-      const isDeleted = await this.prisma.booking.delete({
-        where: { id: bookingId }
+      await this.prisma.$transaction(async transaction => {
+        const association = await transaction.bookingMatch.findUnique({
+          where: { bookingId }, select: { id: true },
+        });
+        await transaction.booking.delete({ where: { id: bookingId } });
+        if (association) await transaction.match.delete({ where: { id: association.id } });
       });
-
-      return isDeleted ? true : false;
+      return true;
     } catch (error) {
       // Intercetta eventuali violazioni dei vincoli di sovrapposizione a livello DB (Exclusion Constraint / Trigger)
       if (this.isOverlapError(error)) {
@@ -611,6 +584,7 @@ export class PrismaBookingRepository implements IBookingRepository {
   async RO_FindMatchByBookingId(bookingId: string, userId: string, playerId: string): Promise<BookingMatchResDto | null> {
     const whereCondition: Prisma.BookingMatchWhereInput = {
       bookingId: bookingId,
+      status: { not: 'REMOVED' },
       booking: {
         OR: [
           {createdById: userId },

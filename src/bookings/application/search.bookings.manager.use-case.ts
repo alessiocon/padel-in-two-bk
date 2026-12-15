@@ -1,7 +1,6 @@
 import { BadRequestException, ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { BOOKING_IREPOSITORY, type IBookingRepository } from '../infrastructure/booking-IRepository.js';
 import { BookingQuickResDto, SearchBookingQuery } from '../presentation/booking.dto.js';
-import { CLOCK_SERVICE, type IClockService } from '../../service/interface/IClockService.js';
 import { GetClubStaffUseCase } from '../../clubs/application/club-use-cases.js';
 import { SearchResponseDto } from '../../cammon/search.res.dto.js';
 import { toBookingSearchFilter } from './booking-search-filter.js';
@@ -9,7 +8,6 @@ import { toBookingSearchFilter } from './booking-search-filter.js';
 @Injectable()
 export class SearchBookingsManagerUseCase {
   constructor(
-    @Inject(CLOCK_SERVICE) private readonly clock: IClockService,
     @Inject(BOOKING_IREPOSITORY) private readonly bookingRepository: IBookingRepository,
     private readonly getClubStaffUseCase : GetClubStaffUseCase,
   ) {}

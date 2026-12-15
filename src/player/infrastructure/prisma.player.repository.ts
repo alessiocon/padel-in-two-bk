@@ -207,7 +207,7 @@ export class PrismaPlayerRepository implements IPlayerRepository {
                     match: {
                       select: {
                         id: true,
-                        winnerTeamNumber: true,
+                        match: { select: { status: true, winnerSideNumber: true } },
                       },
                     },
                   },
@@ -224,12 +224,16 @@ export class PrismaPlayerRepository implements IPlayerRepository {
     const bookings = player.bookingPlayers.flatMap(participant => {
       const { booking, teamNumber } = participant.team;
       const match = booking.match;
-      if (!match || seenMatches.has(match.id)) return [];
+      if (!match || match.match.status !== 'COMPLETED' || seenMatches.has(match.id)) return [];
+      if ((match.match.winnerSideNumber !== 1 && match.match.winnerSideNumber !== 2) ||
+          (teamNumber !== 1 && teamNumber !== 2)) {
+        throw new Error(`Squadre o vincitore del match ${match.id} non validi.`);
+      }
       seenMatches.add(match.id);
 
       return [{
         startsAt: booking.startsAt.toISOString(),
-        won: match.winnerTeamNumber === teamNumber,
+        won: teamNumber === match.match.winnerSideNumber,
       }];
     });
     bookings.sort((first, second) => second.startsAt.localeCompare(first.startsAt));

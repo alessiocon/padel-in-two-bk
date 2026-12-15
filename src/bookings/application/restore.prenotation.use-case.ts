@@ -53,6 +53,6 @@ export class RestorePrenotationUseCase {
         );
 
         await this.bookingRepository.hasOverlappingBooking(updatedBooking.courtId, updatedBooking.startsAt, updatedBooking.endsAt, updatedBooking.id);
-        return await this.bookingRepository.update(updatedBooking);
+        return await this.bookingRepository.update(updatedBooking, booking.updatedAt);
     }
 }

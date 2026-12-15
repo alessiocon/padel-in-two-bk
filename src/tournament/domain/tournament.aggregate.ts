@@ -1,8 +1,8 @@
 import { DateTime } from 'luxon';
 import { TournamentTeam } from './tournamentTeam.entity.js';
 import { BadRequestException } from '@nestjs/common';
-import { MatchFormat, MatchStatus, TournamentMatch, TournamentMatchProps } from './tournamentMatch.entity.js';
-import { SetScoreProps } from './valueObject/matchScore.value.js';
+import { MatchStatus, TournamentMatch, TournamentMatchProps } from './tournamentMatch.entity.js';
+import { MatchScore } from './valueObject/matchScore.value.js';
 import { BracketManagerDomainService } from './services/bracket-manager.domain-service.js';
 
 export interface TournamentProps {
@@ -144,11 +144,11 @@ export class Tournament {
     match.update({courtId: input.courtId, format: match.format, updatedAt: input.updatedAt})
   }
 
-  public recordScore(input: {matchId: string, score: SetScoreProps[], updatedAt: Date}) {
+  public recordScore(input: {matchId: string, score: MatchScore, updatedAt: Date}) {
     let match = this.props.matches.find(m => m.id === input.matchId);
     if(!match){ throw new BadRequestException("Match da modificare non trovato")}
 
-    match.recordScore(input.score, match.format ?? MatchFormat.SINGLE_SET , input.updatedAt)
+    match.recordScore(input.score, input.updatedAt)
   }
 
   public nextMatch(input: {matchId: string, updatedAt: Date}) : TournamentMatch{

@@ -76,7 +76,7 @@ export class InviteBookingUseCase {
       inputLog
     );
 
-    const savedBooking = await this.bookingRepository.update(updatedBooking);
+    const savedBooking = await this.bookingRepository.update(updatedBooking, booking.updatedAt);
 
     if (input.playerId && initialPlayerStatus === BookingPlayerStatus.PENDING) {
       this.eventEmitter.emit('booking.player.invited', new BookingPlayerInvitedEvent(

@@ -24,12 +24,9 @@ export interface IBookingRepository {
   // findAllByClubId(clubId: string, query: string): Promise<Booking[]>;
   hasOverlappingBooking(courtId: string, startsAt: Date, endsAt: Date, excludeBookingId?: string): Promise<void>;
   isUsersFreeForBooking( playerId: string[], startsAt: Date,  endsAt: Date,  excludeBookingId?: string): Promise<boolean>;
-  update(booking: Booking, expectedUpdatedAt?: Date): Promise<BookingDetailResDto>
+  update(booking: Booking, expectedUpdatedAt: Date): Promise<BookingDetailResDto>
   
   delete(bookingId: string): Promise<boolean>
-
-  saveMatch(booking: Booking, expectedUpdatedAt: Date): Promise<BookingMatchResDto>
-  deleteMatch(booking: Booking): Promise<void>
 
   countUserBookingsInWeek(clubId:string, userId: string, from: Date, to: Date): Promise<number>
 
